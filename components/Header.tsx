@@ -15,7 +15,7 @@ export default function Header() {
             Ejemplo
           </Link>
           <Link
-            href="#suscribirse"
+            href="/#suscribirse"
             className="label-caps rounded-none border border-ink px-4 py-2 text-xs transition hover:border-rust hover:text-rust"
           >
             Suscribirse
