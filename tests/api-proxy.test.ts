@@ -369,3 +369,23 @@ test("unconfigured, unreachable and malformed upstreams fail safely", async () =
   assert.equal(invalid.status, 502);
   assert.equal(invalid.headers.get("Set-Cookie"), null);
 });
+
+test("successful audio responses stream without buffering or forwarding upstream cookies", async () => {
+  const payload = { audio_base64: "A".repeat(6 * 1024 * 1024) };
+  const upstream = Response.json(payload, {
+    headers: { "Set-Cookie": "untrusted=1" },
+  });
+  const response = await proxyAccountRequest(
+    request("me/edition/audio", "POST", undefined, {
+      Cookie: `daily_news_session=${token}`,
+    }),
+    "me/edition/audio",
+    async () => upstream,
+  );
+  assert.equal(response.status, 200);
+  assert.equal(upstream.bodyUsed, false);
+  assert.equal(response.body, upstream.body);
+  assert.equal(response.headers.get("Set-Cookie"), null);
+  assert.match(response.headers.get("Cache-Control")!, /no-store/);
+  assert.deepEqual(await response.json(), payload);
+});

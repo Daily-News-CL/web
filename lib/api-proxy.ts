@@ -94,6 +94,7 @@ export async function proxyAccountRequest(
     return reply({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0) });
   }
   const isAuth = path.startsWith("auth/");
+  const isAudio = path === "me/edition/audio";
   const cookie = request.headers
     .get("cookie")
     ?.split(";")
@@ -131,9 +132,27 @@ export async function proxyAccountRequest(
         body,
         cache: "no-store",
         redirect: "error",
-        signal: AbortSignal.timeout(path.endsWith("/audio") ? 240000 : 15000),
+        signal: AbortSignal.any([
+          request.signal,
+          AbortSignal.timeout(isAudio ? 285000 : 15000),
+        ]),
       },
     );
+    if (isAudio && upstream.ok) {
+      const mimeType = upstream.headers.get("content-type")?.split(";")[0];
+      if (mimeType !== "application/json" || !upstream.body) {
+        return reply({ error: "service_unavailable" }, 502);
+      }
+      return new Response(upstream.body, {
+        status: upstream.status,
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+          Vary: "Cookie",
+        },
+      });
+    }
     const data = await upstream.json();
     if (isAuth && upstream.ok) {
       if (
