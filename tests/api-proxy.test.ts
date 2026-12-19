@@ -122,6 +122,66 @@ test("missing, malformed, and expired sessions cannot access preferences", async
   assert.match(expired.headers.get("Set-Cookie")!, /Max-Age=0/);
 });
 
+test("account profile, bodyless Telegram links and story feedback are proxied", async () => {
+  const feedback = { story_id: 42, action: "more" };
+  const cases = [
+    {
+      path: "me",
+      method: "GET",
+      status: 200,
+      output: { preferences: { status: "pending" }, telegram: { connected: false } },
+    },
+    {
+      path: "me/telegram-link",
+      method: "POST",
+      status: 201,
+      output: { deep_link_url: "https://t.me/daily_news_bot?start=link_example" },
+    },
+    {
+      path: "me/feedback",
+      method: "POST",
+      status: 201,
+      input: feedback,
+      output: feedback,
+    },
+  ];
+  for (const { path, method, status, input, output } of cases) {
+    const req = request(path, method, input, {
+      Cookie: `daily_news_session=${token}`,
+    });
+    if (!input) req.headers.delete("Content-Type");
+    const result = await proxyAccountRequest(req, path, async (url, init) => {
+      assert.equal(url, `http://backend.test:8000/api/v1/${path}`);
+      assert.equal(init?.method, method);
+      assert.equal(init?.body, input && JSON.stringify(input));
+      const headers = new Headers(init?.headers);
+      assert.equal(headers.get("Authorization"), `Bearer ${token}`);
+      if (input) assert.equal(headers.get("Content-Type"), "application/json");
+      return Response.json(output, { status });
+    });
+    assert.equal(result.status, status);
+    assert.deepEqual(await result.json(), output);
+  }
+});
+
+test("feedback requires JSON and forwards backend validation errors", async () => {
+  const path = "me/feedback";
+  const headers = { Cookie: `daily_news_session=${token}` };
+  const input = request(path, "POST", {}, headers);
+  input.headers.delete("Content-Type");
+  const missing = await proxyAccountRequest(input, path, unexpectedFetch);
+  assert.equal(missing.status, 415);
+  assert.deepEqual(await missing.json(), { error: "expected_json" });
+
+  const result = await proxyAccountRequest(
+    request(path, "POST", { action: "less" }, headers),
+    path,
+    async () => Response.json({ error: "invalid_input" }, { status: 422 }),
+  );
+  assert.equal(result.status, 422);
+  assert.deepEqual(await result.json(), { error: "invalid_input" });
+});
+
 test("cross-origin writes and writes without Origin are rejected", async () => {
   for (const origin of ["https://other.test", "null"]) {
     const result = await proxyAccountRequest(
