@@ -57,7 +57,17 @@ export default function AuthForm({ mode }: { mode: "register" | "login" }) {
         <h2 id="auth-heading" className="font-serif text-2xl">
           {register ? "Crea tu cuenta" : "Inicia sesión"}
         </h2>
-        <form onSubmit={submit} className="mt-7 space-y-5">
+        <form
+          method="post"
+          action={`/api/v1/auth/${mode}`}
+          onSubmit={submit}
+          className="mt-7 space-y-5"
+        >
+          <noscript>
+            <p className="account-error">
+              Activa JavaScript para usar tu cuenta de Daily News.
+            </p>
+          </noscript>
           <fieldset disabled={busy} className="space-y-5 disabled:opacity-60">
             <div>
               <label htmlFor="email" className="account-label">
