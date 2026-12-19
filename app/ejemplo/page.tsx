@@ -3,7 +3,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import AudioPlayerCard from "@/components/AudioPlayerCard";
 import StoryList from "@/components/StoryList";
-import { edition, stories } from "./data";
+import { edition, formats, stories } from "./data";
 
 export const metadata: Metadata = {
   title: "Ejemplo de edición",
@@ -15,7 +15,7 @@ export default function EjemploPage() {
     <>
       <Header />
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-16 sm:px-10 sm:py-20">
-        <p className="label-caps text-xs text-muted">Ejemplo de edición</p>
+        <p className="label-caps text-xs text-muted">Ejemplo de edición de archivo</p>
         <h1 className="mt-4 max-w-2xl font-serif text-4xl font-semibold leading-tight sm:text-5xl">
           {edition.date}
         </h1>
@@ -24,9 +24,8 @@ export default function EjemploPage() {
           <div className="lg:sticky lg:top-10">
             <AudioPlayerCard
               date={edition.date}
-              duration={edition.duration}
               storyCount={stories.length}
-              src={edition.audioSrc}
+              formats={formats}
             />
             <p className="mt-4 text-xs leading-relaxed text-muted">
               Audio de muestra con fines ilustrativos — la edición real se
