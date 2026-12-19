@@ -1,3 +1,5 @@
+import { setSignedIn } from "./account-session";
+
 export type Preferences = {
   status: "pending" | "completed" | "skipped";
   preferred_topics: string[];
@@ -66,12 +68,17 @@ export async function accountRequest<T>(
     if (signal?.aborted) throw error;
     throw new AccountError(0, "network_error");
   }
+  if (response.status === 401) setSignedIn(false);
   const result = await response.json().catch(() => null);
   if (!response.ok || result === null)
     throw new AccountError(
       response.status,
       result?.error ?? "service_unavailable",
     );
+  if (method === "POST") {
+    if (path === "auth/login" || path === "auth/register") setSignedIn(true);
+    else if (path === "auth/logout") setSignedIn(false);
+  }
   return result;
 }
 
