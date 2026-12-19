@@ -7,8 +7,20 @@ import {
   AudioEdition,
   Edition,
   safeSourceUrl,
+  sendStoryFeedback,
   validatedAudioBlob,
 } from "@/lib/account-api";
+
+const feedbackOptions = [
+  { action: "more", label: "Más como esto" },
+  { action: "less", label: "Menos de esto" },
+] as const;
+type Vote = (typeof feedbackOptions)[number]["action"];
+type StoryVote = {
+  choice: Vote | null;
+  pending: boolean;
+  failed: boolean;
+};
 
 export default function PersonalBulletin({
   onExpired,
@@ -24,6 +36,7 @@ export default function PersonalBulletin({
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [votes, setVotes] = useState<Partial<Record<number, StoryVote>>>({});
   const audioRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -80,6 +93,41 @@ export default function PersonalBulletin({
       if (!controller.signal.aborted) setGenerating(false);
     }
   }
+
+  async function voteOnStory(storyId: number, action: Vote) {
+    const previous = votes[storyId];
+    if (previous?.pending || previous?.choice === action) return;
+
+    const optimistic = { choice: action, pending: true, failed: false };
+    setVotes((current) => ({ ...current, [storyId]: optimistic }));
+    try {
+      await sendStoryFeedback(storyId, action);
+      setVotes((current) => ({
+        ...current,
+        [storyId]: { ...optimistic, pending: false },
+      }));
+    } catch (error) {
+      if (error instanceof AccountError && error.status === 401) {
+        onExpired();
+        return;
+      }
+      setVotes((current) => ({
+        ...current,
+        [storyId]: {
+          choice: previous?.choice ?? null,
+          pending: false,
+          failed: true,
+        },
+      }));
+    }
+  }
+
+  function recordSourceClick(storyId: number) {
+    void sendStoryFeedback(storyId, "click").catch((error) => {
+      if (error instanceof AccountError && error.status === 401) onExpired();
+    });
+  }
+
   return (
     <section
       aria-labelledby="bulletin-heading"
@@ -203,6 +251,9 @@ export default function PersonalBulletin({
           <ol className="divide-y divide-ink/15">
             {edition.stories.map((story, index) => {
               const url = safeSourceUrl(story.url);
+              const storyId =
+                edition.kind === "personalized" ? story.story_id : undefined;
+              const vote = storyId === undefined ? undefined : votes[storyId];
               return (
                 <li key={`${story.title}-${index}`} className="flex gap-4 py-5">
                   <span
@@ -221,6 +272,14 @@ export default function PersonalBulletin({
                         href={url}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={
+                          storyId === undefined ? undefined : () => recordSourceClick(storyId)
+                        }
+                        onAuxClick={(event) => {
+                          if (storyId !== undefined && event.button === 1) {
+                            recordSourceClick(storyId);
+                          }
+                        }}
                       >
                         Leer en {story.outlet}
                         <span className="sr-only">
@@ -231,6 +290,41 @@ export default function PersonalBulletin({
                       <p className="mt-2 text-xs text-ink/65">
                         {story.outlet} · Enlace no disponible
                       </p>
+                    )}
+                    {storyId !== undefined && (
+                      <div className="mt-3">
+                        <div
+                          role="group"
+                          aria-label={`Sobre esta noticia: ${story.title}`}
+                          className="flex flex-wrap gap-2"
+                        >
+                          {feedbackOptions.map(({ action, label }) => (
+                            <button
+                              key={action}
+                              type="button"
+                              aria-pressed={vote?.choice === action}
+                              aria-disabled={
+                                vote?.pending || vote?.choice === action
+                              }
+                              className="min-h-11 rounded-sm border border-ink/25 px-3 text-sm font-medium hover:border-teal aria-pressed:border-teal aria-pressed:bg-teal/10 aria-pressed:text-teal"
+                              onClick={() => void voteOnStory(storyId, action)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                        {vote?.failed ? (
+                          <p role="alert" className="account-error mt-2">
+                            No pudimos guardar tu opinión. Vuelve a intentarlo.
+                          </p>
+                        ) : vote?.choice && (
+                          <p role="status" className="mt-2 text-xs text-ink/70">
+                            {vote.pending
+                              ? "Guardando tu opinión…"
+                              : "Gracias. Lo tendremos en cuenta para tus próximos boletines."}
+                          </p>
+                        )}
+                      </div>
                     )}
                   </div>
                 </li>

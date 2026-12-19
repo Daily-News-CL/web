@@ -122,6 +122,37 @@ test("missing, malformed, and expired sessions cannot access preferences", async
   assert.match(expired.headers.get("Set-Cookie")!, /Max-Age=0/);
 });
 
+test("story feedback forwards authenticated POST JSON and the backend receipt", async () => {
+  const path = "me/feedback";
+  const cookie = { Cookie: `daily_news_session=${token}` };
+  const event = { story_id: 42, action: "more" };
+  const result = await proxyAccountRequest(
+    request(path, "POST", event, cookie),
+    path,
+    async (url, init) => {
+      assert.equal(url, "http://backend.test:8000/api/v1/me/feedback");
+      assert.equal(init?.method, "POST");
+      const headers = new Headers(init?.headers);
+      assert.equal(headers.get("Authorization"), `Bearer ${token}`);
+      assert.equal(headers.get("Content-Type"), "application/json");
+      assert.equal(init?.body, JSON.stringify(event));
+      return Response.json(event, { status: 201 });
+    },
+  );
+  assert.equal(result.status, 201);
+  assert.deepEqual(await result.json(), event);
+
+  for (const [input, status] of [
+    [request(path), 405],
+    [request(path, "POST", event), 401],
+    [request(path, "POST", event, { ...cookie, Origin: "https://other.test" }), 403],
+    [request(path, "POST", event, { ...cookie, "Content-Type": "text/plain" }), 415],
+    [request(path, "POST", { note: "x".repeat(16384) }, cookie), 413],
+  ] as const) {
+    assert.equal((await proxyAccountRequest(input, path, unexpectedFetch)).status, status);
+  }
+});
+
 test("cross-origin writes and writes without Origin are rejected", async () => {
   for (const origin of ["https://other.test", "null"]) {
     const result = await proxyAccountRequest(

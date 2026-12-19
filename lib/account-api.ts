@@ -9,7 +9,12 @@ export type Edition = {
   kind: "general" | "personalized";
   fallback_reason: "missing_preferences" | "no_relevant_stories" | null;
   duration_minutes: 5 | 10 | 15;
-  stories: { title: string; outlet: string; url: string | null }[];
+  stories: {
+    title: string;
+    outlet: string;
+    url: string | null;
+    story_id?: number;
+  }[];
 };
 export type AudioEdition = Edition & {
   measured_seconds: number;
@@ -17,6 +22,7 @@ export type AudioEdition = Edition & {
   audio_content_type: string;
   audio_base64: string;
 };
+export type StoryFeedbackAction = "more" | "less" | "open" | "click";
 
 const errors: Record<string, string> = {
   account_exists:
@@ -73,6 +79,14 @@ export async function accountRequest<T>(
       result?.error ?? "service_unavailable",
     );
   return result;
+}
+
+export function sendStoryFeedback(storyId: number, action: StoryFeedbackAction) {
+  return accountRequest<{ story_id: number; action: StoryFeedbackAction }>(
+    "me/feedback",
+    "POST",
+    { story_id: storyId, action },
+  );
 }
 
 export function topicTerms(value: string) {

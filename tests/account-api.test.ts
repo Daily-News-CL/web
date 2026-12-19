@@ -5,6 +5,7 @@ import {
   AccountError,
   AudioEdition,
   safeSourceUrl,
+  sendStoryFeedback,
   topicTerms,
   validatedAudioBlob,
 } from "../lib/account-api";
@@ -27,6 +28,24 @@ test("topic lists trim, deduplicate and enforce the API term limits", () => {
     else assert.throws(() => topicTerms(value), AccountError);
   }
   assert.throws(() => topicTerms("eco\nnomía"), AccountError);
+});
+
+test("story feedback posts the backend event contract through the account proxy", async (t) => {
+  const actions = ["more", "less", "open", "click"] as const;
+  const received: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    assert.equal(url, "/api/v1/me/feedback");
+    assert.equal(options.method, "POST");
+    assert.equal(options.credentials, "same-origin");
+    assert.equal(new Headers(options.headers).get("Content-Type"), "application/json");
+    const event = JSON.parse(String(options.body));
+    received.push(event);
+    return Response.json(event, { status: 201 });
+  });
+  for (const action of actions) {
+    assert.deepEqual(await sendStoryFeedback(42, action), { story_id: 42, action });
+  }
+  assert.deepEqual(received, actions.map((action) => ({ story_id: 42, action })));
 });
 
 test("source links accept only original HTTP(S) links without credentials", () => {
