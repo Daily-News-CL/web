@@ -5,6 +5,7 @@ import {
   AccountError,
   AudioEdition,
   safeSourceUrl,
+  safeTelegramUrl,
   topicTerms,
   validatedAudioBlob,
 } from "../lib/account-api";
@@ -43,6 +44,39 @@ test("source links accept only original HTTP(S) links without credentials", () =
     "https://user:pass@medio.cl",
   ])
     assert.equal(safeSourceUrl(value), null);
+});
+
+test("Telegram links require HTTPS, the exact t.me origin and no credentials", () => {
+  const deepLink = "https://t.me/daily_news_bot?start=link_example";
+  assert.equal(safeTelegramUrl(deepLink), deepLink);
+  for (const value of [
+    undefined,
+    null,
+    "",
+    "http://t.me/bot",
+    "//t.me/bot",
+    "https://telegram.me/bot",
+    "https://t.me.example.test/bot",
+    "https://t.me@example.test/bot",
+    "https://user:pass@t.me/bot",
+    "https://t.me:8443/bot",
+    "https://t.me/",
+    "blob:https://t.me/bot",
+    "javascript:alert(1)",
+  ]) {
+    assert.equal(safeTelegramUrl(value), null);
+  }
+});
+
+test("Telegram configuration and missing stories have localized errors", () => {
+  assert.match(
+    new AccountError(503, "telegram_not_configured").message,
+    /conexión con Telegram aún no está disponible/,
+  );
+  assert.match(
+    new AccountError(404, "story_not_found").message,
+    /Esta historia ya no está disponible/,
+  );
 });
 
 function audioEdition(overrides: Partial<AudioEdition> = {}): AudioEdition {
@@ -167,7 +201,7 @@ test("account responses persist only a UI flag and notify same-tab and cross-tab
   assert.deepEqual(changes, [true, false, true, false, true, false]);
 });
 
-test("a successful preferences request restores a missing session flag", async (t) => {
+test("successful profile and preferences requests restore a missing session flag", async (t) => {
   const data = new Map<string, string>();
   const localStorage = {
     getItem: (name: string) => data.get(name) ?? null,
@@ -177,13 +211,22 @@ test("a successful preferences request restores a missing session flag", async (
   Object.defineProperty(globalThis, "window", { value: browser, configurable: true });
   t.after(() => Reflect.deleteProperty(globalThis, "window"));
 
-  t.mock.method(globalThis, "fetch", async (url: string) => {
-    assert.equal(url, "/api/v1/me/preferences");
+  const request = t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.ok(url === "/api/v1/me/preferences" || url === "/api/v1/me");
     return Response.json({ status: "completed" });
   });
 
   assert.equal(isSignedIn(), false);
   await accountRequest("me/preferences");
   assert.equal(isSignedIn(), true);
+  assert.deepEqual([...data], [["daily-news:signed-in", "1"]]);
+
+  data.clear();
+  assert.equal(isSignedIn(), false);
+  await accountRequest("me");
+  assert.deepEqual(request.mock.calls.map(({ arguments: [url] }) => url), [
+    "/api/v1/me/preferences",
+    "/api/v1/me",
+  ]);
   assert.deepEqual([...data], [["daily-news:signed-in", "1"]]);
 });

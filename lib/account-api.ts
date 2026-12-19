@@ -7,11 +7,40 @@ export type Preferences = {
   geographic_scope: string | null;
   preferred_duration_minutes: 5 | 10 | 15 | null;
 };
+export type TelegramLinkStatus = {
+  connected: boolean;
+  chat_id: string | null;
+  display_name: string | null;
+  verified_at: string | null;
+  subscription_status: string | null;
+};
+export type AccountMe = {
+  email: string | null;
+  display_name: string | null;
+  preferences: Preferences;
+  telegram: TelegramLinkStatus;
+};
+export type TelegramDeepLink = {
+  provider: "telegram";
+  status: "pending";
+  deep_link_url: string;
+  expires_at: string;
+};
+export type FeedbackAction = "more" | "less" | "open" | "click";
+export type StoryFeedback = {
+  story_id: number;
+  action: FeedbackAction;
+};
 export type Edition = {
   kind: "general" | "personalized";
   fallback_reason: "missing_preferences" | "no_relevant_stories" | null;
   duration_minutes: 5 | 10 | 15;
-  stories: { title: string; outlet: string; url: string | null }[];
+  stories: {
+    title: string;
+    outlet: string;
+    url: string | null;
+    story_id?: number;
+  }[];
 };
 export type AudioEdition = Edition & {
   measured_seconds: number;
@@ -34,6 +63,9 @@ const errors: Record<string, string> = {
     "No pudimos generar un audio con la duración validada. Vuelve a intentarlo.",
   invalid_origin:
     "No pudimos validar la solicitud. Recarga esta página e inténtalo de nuevo.",
+  telegram_not_configured:
+    "La conexión con Telegram aún no está disponible. Inténtalo más tarde.",
+  story_not_found: "Esta historia ya no está disponible para dar tu opinión.",
 };
 export class AccountError extends Error {
   constructor(
@@ -70,7 +102,11 @@ export async function accountRequest<T>(
     throw new AccountError(0, "network_error");
   }
   if (response.status === 401 && !isCredentialRequest) setSignedIn(false);
-  else if (response.ok && path.startsWith("me/") && !isSignedIn())
+  else if (
+    response.ok &&
+    (path === "me" || path.startsWith("me/")) &&
+    !isSignedIn()
+  )
     setSignedIn(true);
   const result = await response.json().catch(() => null);
   if (!response.ok || result === null)
@@ -113,6 +149,22 @@ export function safeSourceUrl(value: string | null) {
   try {
     const url = new URL(value);
     return ["https:", "http:"].includes(url.protocol) &&
+      !url.username &&
+      !url.password
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function safeTelegramUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" &&
+      url.host === "t.me" &&
+      url.pathname !== "/" &&
       !url.username &&
       !url.password
       ? url.href

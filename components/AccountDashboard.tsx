@@ -3,7 +3,15 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AccountError, accountRequest, Preferences } from "@/lib/account-api";
+import {
+  AccountError,
+  AccountMe,
+  accountRequest,
+  Preferences,
+  safeTelegramUrl,
+  TelegramDeepLink,
+  TelegramLinkStatus,
+} from "@/lib/account-api";
 import { isSignedIn, subscribeToSession } from "@/lib/account-session";
 import PreferencesForm from "@/components/PreferencesForm";
 import PersonalBulletin from "@/components/PersonalBulletin";
@@ -11,6 +19,12 @@ import PersonalBulletin from "@/components/PersonalBulletin";
 export default function AccountDashboard() {
   const router = useRouter();
   const [preferences, setPreferences] = useState<Preferences | null>(null);
+  const [telegram, setTelegram] = useState<TelegramLinkStatus | null>(null);
+  const [deepLinkUrl, setDeepLinkUrl] = useState<string | null>(null);
+  const [telegramError, setTelegramError] = useState("");
+  const [telegramPending, setTelegramPending] = useState<
+    "linking" | "refreshing" | null
+  >(null);
   const [loading, setLoading] = useState(true);
   const [expired, setExpired] = useState(false);
   const [error, setError] = useState("");
@@ -20,6 +34,8 @@ export default function AccountDashboard() {
   const [loggingOut, setLoggingOut] = useState(false);
   const onExpired = useCallback(() => {
     setPreferences(null);
+    setTelegram(null);
+    setDeepLinkUrl(null);
     setExpired(true);
   }, []);
   useEffect(() => {
@@ -34,15 +50,11 @@ export default function AccountDashboard() {
       }
       hadSession = signedIn;
     });
-    accountRequest<Preferences>(
-      "me/preferences",
-      "GET",
-      undefined,
-      controller.signal,
-    )
+    accountRequest<AccountMe>("me", "GET", undefined, controller.signal)
       .then((data) => {
-        setPreferences(data);
-        setEditing(data.status === "pending");
+        setPreferences(data.preferences);
+        setTelegram(data.telegram);
+        setEditing(data.preferences.status === "pending");
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -57,6 +69,53 @@ export default function AccountDashboard() {
       controller.abort();
     };
   }, [onExpired, retry]);
+  async function connectTelegram() {
+    setTelegramPending("linking");
+    setTelegramError("");
+    setDeepLinkUrl(null);
+    try {
+      const result = await accountRequest<TelegramDeepLink>(
+        "me/telegram-link",
+        "POST",
+      );
+      const url = safeTelegramUrl(result.deep_link_url);
+      if (!url) {
+        setTelegramError("No recibimos un enlace válido para abrir Telegram.");
+        return;
+      }
+      setDeepLinkUrl(url);
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      if (error instanceof AccountError && error.status === 401) onExpired();
+      else
+        setTelegramError(
+          error instanceof Error
+            ? error.message
+            : "No pudimos conectar con Telegram.",
+        );
+    } finally {
+      setTelegramPending(null);
+    }
+  }
+  async function refreshTelegram() {
+    setTelegramPending("refreshing");
+    setTelegramError("");
+    try {
+      const { telegram } = await accountRequest<AccountMe>("me");
+      setTelegram(telegram);
+      if (telegram.connected) setDeepLinkUrl(null);
+    } catch (error) {
+      if (error instanceof AccountError && error.status === 401) onExpired();
+      else
+        setTelegramError(
+          error instanceof Error
+            ? error.message
+            : "No pudimos actualizar el estado de Telegram.",
+        );
+    } finally {
+      setTelegramPending(null);
+    }
+  }
   async function logout() {
     setLoggingOut(true);
     setError("");
@@ -150,79 +209,142 @@ export default function AccountDashboard() {
       )}
       {preferences && (
         <div className="mt-10 grid items-start gap-10 lg:grid-cols-[0.85fr_1.15fr]">
-          <section aria-labelledby="preferences-heading">
-            <p className="label-caps text-xs text-rust">A tu medida</p>
-            <div className="mt-3 flex flex-wrap items-baseline justify-between gap-3">
-              <h2
-                id="preferences-heading"
-                className="font-serif text-3xl font-semibold"
-              >
-                Tus preferencias
-              </h2>
-              {!editing && (
-                <button
-                  className="account-link text-sm"
-                  onClick={() => {
-                    setEditing(true);
-                    setMessage("");
-                  }}
+          <div className="min-w-0">
+            <section aria-labelledby="preferences-heading">
+              <p className="label-caps text-xs text-rust">A tu medida</p>
+              <div className="mt-3 flex flex-wrap items-baseline justify-between gap-3">
+                <h2
+                  id="preferences-heading"
+                  className="font-serif text-3xl font-semibold"
                 >
-                  Editar preferencias
-                </button>
+                  Tus preferencias
+                </h2>
+                {!editing && (
+                  <button
+                    className="account-link text-sm"
+                    onClick={() => {
+                      setEditing(true);
+                      setMessage("");
+                    }}
+                  >
+                    Editar preferencias
+                  </button>
+                )}
+              </div>
+              {editing ? (
+                <PreferencesForm
+                  key={JSON.stringify(preferences)}
+                  preferences={preferences}
+                  onExpired={onExpired}
+                  onCancel={() => setEditing(false)}
+                  onSave={(data) => {
+                    setPreferences(data);
+                    setEditing(false);
+                    setMessage(
+                      data.status === "skipped"
+                        ? "Usaremos una edición general. Puedes personalizarla cuando quieras."
+                        : "Preferencias guardadas. Tu próxima selección ya las tiene en cuenta.",
+                    );
+                  }}
+                />
+              ) : (
+                <>
+                  <dl className="mt-6 space-y-5 text-sm">
+                    <div>
+                      <dt className="text-ink/60">Me interesa</dt>
+                      <dd className="mt-1 leading-relaxed [overflow-wrap:anywhere]">
+                        {preferences.preferred_topics.join(", ") ||
+                          "Sin preferencia"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink/60">Prefiero dejar fuera</dt>
+                      <dd className="mt-1 leading-relaxed [overflow-wrap:anywhere]">
+                        {preferences.excluded_topics.join(", ") || "Ningún tema"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink/60">Alcance geográfico</dt>
+                      <dd className="mt-1 [overflow-wrap:anywhere]">
+                        {preferences.geographic_scope || "Sin preferencia"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink/60">Tiempo para escuchar</dt>
+                      <dd className="mt-1">
+                        {preferences.preferred_duration_minutes ?? 5} minutos
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="mt-7 border-t border-ink/15 pt-5 text-xs leading-relaxed text-ink/65">
+                    Tus preferencias son privadas. Si quieres, puedes conectar
+                    Telegram por separado.
+                  </p>
+                </>
               )}
-            </div>
-            {editing ? (
-              <PreferencesForm
-                key={JSON.stringify(preferences)}
-                preferences={preferences}
-                onExpired={onExpired}
-                onCancel={() => setEditing(false)}
-                onSave={(data) => {
-                  setPreferences(data);
-                  setEditing(false);
-                  setMessage(
-                    data.status === "skipped"
-                      ? "Usaremos una edición general. Puedes personalizarla cuando quieras."
-                      : "Preferencias guardadas. Tu próxima selección ya las tiene en cuenta.",
-                  );
-                }}
-              />
-            ) : (
-              <>
-                <dl className="mt-6 space-y-5 text-sm">
-                  <div>
-                    <dt className="text-ink/60">Me interesa</dt>
-                    <dd className="mt-1 leading-relaxed [overflow-wrap:anywhere]">
-                      {preferences.preferred_topics.join(", ") ||
-                        "Sin preferencia"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-ink/60">Prefiero dejar fuera</dt>
-                    <dd className="mt-1 leading-relaxed [overflow-wrap:anywhere]">
-                      {preferences.excluded_topics.join(", ") || "Ningún tema"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-ink/60">Alcance geográfico</dt>
-                    <dd className="mt-1 [overflow-wrap:anywhere]">
-                      {preferences.geographic_scope || "Sin preferencia"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-ink/60">Tiempo para escuchar</dt>
-                    <dd className="mt-1">
-                      {preferences.preferred_duration_minutes ?? 5} minutos
-                    </dd>
-                  </div>
-                </dl>
-                <p className="mt-7 border-t border-ink/15 pt-5 text-xs leading-relaxed text-ink/65">
-                  Esta cuenta no activa envíos automáticos ni vincula tu
-                  WhatsApp o Telegram. Tus preferencias son solo tuyas.
+            </section>
+            {telegram && (
+              <section
+                aria-labelledby="telegram-heading"
+                className="mt-8 border-t border-ink/15 pt-6"
+              >
+                <h2
+                  id="telegram-heading"
+                  className="font-serif text-2xl font-semibold"
+                >
+                  Telegram
+                </h2>
+                <p role="status" className="mt-3 text-sm font-medium">
+                  {telegram.connected ? "Conectado" : "Sin conectar"}
                 </p>
-              </>
+                {!telegram.connected && (
+                  <p className="mt-2 text-sm leading-relaxed text-ink/70">
+                    Abre el bot y pulsa «Iniciar» en Telegram. Luego vuelve aquí
+                    y actualiza el estado.
+                  </p>
+                )}
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  {!telegram.connected && (
+                    <button
+                      type="button"
+                      className="account-primary"
+                      disabled={telegramPending !== null || loggingOut}
+                      onClick={() => void connectTelegram()}
+                    >
+                      {telegramPending === "linking"
+                        ? "Preparando enlace…"
+                        : "Conectar Telegram"}
+                    </button>
+                  )}
+                  {deepLinkUrl && (
+                    <a
+                      href={deepLinkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="account-link inline-flex min-h-11 items-center text-sm"
+                    >
+                      Abrir en Telegram
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    className="account-link min-h-11 text-sm disabled:opacity-60"
+                    disabled={telegramPending !== null || loggingOut}
+                    onClick={() => void refreshTelegram()}
+                  >
+                    {telegramPending === "refreshing"
+                      ? "Actualizando…"
+                      : "Actualizar estado"}
+                  </button>
+                </div>
+                {telegramError && (
+                  <p role="alert" className="account-error mt-4">
+                    {telegramError}
+                  </p>
+                )}
+              </section>
             )}
-          </section>
+          </div>
           <PersonalBulletin
             key={JSON.stringify(preferences)}
             onExpired={onExpired}

@@ -4,9 +4,12 @@ const routes: Record<string, string[]> = {
   "auth/register": ["POST"],
   "auth/login": ["POST"],
   "auth/logout": ["POST"],
+  me: ["GET"],
   "me/preferences": ["GET", "PUT"],
   "me/edition": ["GET"],
   "me/edition/audio": ["POST"],
+  "me/telegram-link": ["POST"],
+  "me/feedback": ["POST"],
 };
 const cookieName = "daily_news_session";
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -108,7 +111,7 @@ export async function proxyAccountRequest(
   if (!backendUrl) return reply({ error: "service_unavailable" }, 503);
 
   let body: string | undefined;
-  if (request.method === "PUT" || isAuth) {
+  if (request.method === "PUT" || isAuth || path === "me/feedback") {
     if (
       request.headers.get("content-type")?.split(";")[0].trim() !==
       "application/json"
