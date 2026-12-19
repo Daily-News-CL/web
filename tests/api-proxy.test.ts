@@ -211,6 +211,35 @@ test("JSON content type and maximum input size match the backend", async () => {
   );
 });
 
+test("oversized streams stop reading before buffering the remaining request", async () => {
+  for (const contentLength of [undefined, "1"]) {
+    let reads = 0;
+    let canceled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        reads++;
+        controller.enqueue(new Uint8Array(8193));
+      },
+      cancel() { canceled = true; },
+    }, { highWaterMark: 0 });
+    const headers = new Headers({ Origin: "https://dailynews.test", "Content-Type": "application/json" });
+    if (contentLength) headers.set("Content-Length", contentLength);
+    const init = { method: "POST", headers, body: stream, duplex: "half" };
+    const input = new Request("https://dailynews.test/api/v1/auth/register", init);
+    const result = await proxyAccountRequest(input, "auth/register", unexpectedFetch);
+    assert.equal(result.status, 413);
+    assert.equal(reads, 2);
+    assert.equal(canceled, true);
+  }
+});
+
+test("declared oversized bodies are rejected without reading", async () => {
+  const input = request("auth/login", "POST", {}, { "Content-Length": "17000" });
+  const result = await proxyAccountRequest(input, "auth/login", unexpectedFetch);
+  assert.equal(result.status, 413);
+  assert.equal(input.bodyUsed, false);
+});
+
 test("backend errors retain status and retry hints without creating a cookie", async () => {
   const conflict = await proxyAccountRequest(
     request("auth/register", "POST", {}),

@@ -10,6 +10,40 @@ const routes: Record<string, string[]> = {
 };
 const cookieName = "daily_news_session";
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
+const maxBodyBytes = 16 * 1024;
+
+async function readLimitedBody(request: Request): Promise<string | Response> {
+  if (Number(request.headers.get("content-length")) > maxBodyBytes) {
+    return reply({ error: "body_too_large" }, 413);
+  }
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBodyBytes) {
+        await reader.cancel();
+        return reply({ error: "body_too_large" }, 413);
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return reply({ error: "invalid_json" }, 400);
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 function reply(data: unknown, status = 200, extra?: HeadersInit) {
   const headers = new Headers(extra);
@@ -68,9 +102,9 @@ export async function proxyAccountRequest(
     ) {
       return reply({ error: "expected_json" }, 415);
     }
-    body = await request.text();
-    if (new TextEncoder().encode(body).length > 16384)
-      return reply({ error: "body_too_large" }, 413);
+    const content = await readLimitedBody(request);
+    if (content instanceof Response) return content;
+    body = content;
   }
   try {
     const headers: Record<string, string> = {
