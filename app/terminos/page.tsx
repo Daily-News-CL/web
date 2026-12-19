@@ -14,7 +14,7 @@ export default function TermsPage() {
     <>
       <Header />
       <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-16 sm:px-10 sm:py-24">
-        <p className="label-caps text-xs text-rust">Última actualización: 30 de septiembre de 2026</p>
+        <p className="label-caps text-xs text-rust">Última actualización: 19 de diciembre de 2026</p>
         <h1 className="mt-4 font-serif text-4xl font-semibold sm:text-5xl">
           Términos de uso
         </h1>
@@ -45,6 +45,17 @@ export default function TermsPage() {
               modalidad que escogiste. Puedes retirar ese consentimiento en cualquier
               momento escribiendo <strong>baja</strong>. No debes usar el canal para enviar
               contenido ilegal, abusivo o que afecte a terceros.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="font-serif text-2xl font-semibold text-ink">Tu cuenta web</h2>
+            <p className="mt-3">
+              La cuenta permite guardar preferencias y solicitar un boletín personalizado.
+              Puedes saltar el cuestionario o cambiar tus respuestas. Si no hay
+              preferencias o noticias relevantes, mostramos una edición general
+              identificada. La generación de audio puede tardar o no estar disponible.
+              Crear la cuenta no autoriza envíos automáticos por ningún canal.
             </p>
           </section>
 

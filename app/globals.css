@@ -37,3 +37,15 @@ body {
     font-weight: 600;
   }
 }
+
+@layer components {
+  .account-input {
+    @apply mt-2 w-full min-w-0 border border-ink/30 bg-white/60 px-3 py-3 text-base text-ink placeholder:text-ink/45 focus:border-rust focus:outline-2 focus:outline-offset-2 focus:outline-rust;
+  }
+  .account-label { @apply block text-sm font-medium; }
+  .account-primary { @apply min-h-11 cursor-pointer bg-rust px-6 py-3 text-sm font-medium text-paper transition hover:bg-rust-dim disabled:cursor-wait disabled:opacity-60; }
+  .account-link { @apply text-ink underline decoration-rust underline-offset-4 hover:text-rust; }
+  .account-error { @apply border-l-2 border-rust bg-rust/5 p-4 text-sm leading-relaxed text-rust-dim; }
+}
+
+button, a, summary, input { @apply focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-rust; }
