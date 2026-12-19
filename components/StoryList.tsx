@@ -2,10 +2,27 @@ export type Story = {
   category: string;
   headline: string;
   teaser: string;
+  source: string;
+  url: string;
 };
+
+function StorySource({ story }: { story: Story }) {
+  return (
+    <a
+      href={story.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="mt-2 inline-block text-sm underline underline-offset-4 hover:text-rust"
+    >
+      Leer en {story.source}
+      <span className="sr-only">: {story.headline} (se abre en una pestaña nueva)</span>
+    </a>
+  );
+}
 
 export default function StoryList({ stories }: { stories: Story[] }) {
   const [lead, ...rest] = stories;
+  if (!lead) return null;
 
   return (
     <div>
@@ -15,6 +32,7 @@ export default function StoryList({ stories }: { stories: Story[] }) {
           {lead.headline}
         </h2>
         <p className="mt-3 text-ink/65">{lead.teaser}</p>
+        <StorySource story={lead} />
       </article>
 
       <ul>
@@ -32,6 +50,7 @@ export default function StoryList({ stories }: { stories: Story[] }) {
               {story.headline}
             </h3>
             <p className="mt-1.5 text-sm text-ink/60">{story.teaser}</p>
+            <StorySource story={story} />
           </li>
         ))}
       </ul>
