@@ -6,6 +6,7 @@ import {
   AudioEdition,
   fetchVoiceCatalog,
   safeSourceUrl,
+  safeTelegramUrl,
   saveNarrationVoice,
   topicTerms,
   validatedAudioBlob,
@@ -85,6 +86,39 @@ test("source links accept only original HTTP(S) links without credentials", () =
     "https://user:pass@medio.cl",
   ])
     assert.equal(safeSourceUrl(value), null);
+});
+
+test("Telegram links require HTTPS, the exact t.me origin and no credentials", () => {
+  const deepLink = "https://t.me/daily_news_bot?start=link_example";
+  assert.equal(safeTelegramUrl(deepLink), deepLink);
+  for (const value of [
+    undefined,
+    null,
+    "",
+    "http://t.me/bot",
+    "//t.me/bot",
+    "https://telegram.me/bot",
+    "https://t.me.example.test/bot",
+    "https://t.me@example.test/bot",
+    "https://user:pass@t.me/bot",
+    "https://t.me:8443/bot",
+    "https://t.me/",
+    "blob:https://t.me/bot",
+    "javascript:alert(1)",
+  ]) {
+    assert.equal(safeTelegramUrl(value), null);
+  }
+});
+
+test("Telegram configuration and missing stories have localized errors", () => {
+  assert.match(
+    new AccountError(503, "telegram_not_configured").message,
+    /conexión con Telegram aún no está disponible/,
+  );
+  assert.match(
+    new AccountError(404, "story_not_found").message,
+    /Esta historia ya no está disponible/,
+  );
 });
 
 function audioEdition(overrides: Partial<AudioEdition> = {}): AudioEdition {

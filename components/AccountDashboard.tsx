@@ -3,7 +3,15 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AccountError, accountRequest, Preferences } from "@/lib/account-api";
+import {
+  AccountError,
+  AccountMe,
+  accountRequest,
+  Preferences,
+  safeTelegramUrl,
+  TelegramDeepLink,
+  TelegramLinkStatus,
+} from "@/lib/account-api";
 import PreferencesForm from "@/components/PreferencesForm";
 import PersonalBulletin from "@/components/PersonalBulletin";
 import NarrationVoicePicker from "@/components/NarrationVoicePicker";
@@ -11,6 +19,12 @@ import NarrationVoicePicker from "@/components/NarrationVoicePicker";
 export default function AccountDashboard() {
   const router = useRouter();
   const [preferences, setPreferences] = useState<Preferences | null>(null);
+  const [telegram, setTelegram] = useState<TelegramLinkStatus | null>(null);
+  const [deepLinkUrl, setDeepLinkUrl] = useState<string | null>(null);
+  const [telegramError, setTelegramError] = useState("");
+  const [telegramPending, setTelegramPending] = useState<
+    "linking" | "refreshing" | null
+  >(null);
   const [loading, setLoading] = useState(true);
   const [expired, setExpired] = useState(false);
   const [error, setError] = useState("");
@@ -20,19 +34,17 @@ export default function AccountDashboard() {
   const [loggingOut, setLoggingOut] = useState(false);
   const onExpired = useCallback(() => {
     setPreferences(null);
+    setTelegram(null);
+    setDeepLinkUrl(null);
     setExpired(true);
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    accountRequest<Preferences>(
-      "me/preferences",
-      "GET",
-      undefined,
-      controller.signal,
-    )
+    accountRequest<AccountMe>("me", "GET", undefined, controller.signal)
       .then((data) => {
-        setPreferences(data);
-        setEditing(data.status === "pending");
+        setPreferences(data.preferences);
+        setTelegram(data.telegram);
+        setEditing(data.preferences.status === "pending");
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -44,6 +56,53 @@ export default function AccountDashboard() {
       });
     return () => controller.abort();
   }, [onExpired, retry]);
+  async function connectTelegram() {
+    setTelegramPending("linking");
+    setTelegramError("");
+    setDeepLinkUrl(null);
+    try {
+      const result = await accountRequest<TelegramDeepLink>(
+        "me/telegram-link",
+        "POST",
+      );
+      const url = safeTelegramUrl(result.deep_link_url);
+      if (!url) {
+        setTelegramError("No recibimos un enlace válido para abrir Telegram.");
+        return;
+      }
+      setDeepLinkUrl(url);
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      if (error instanceof AccountError && error.status === 401) onExpired();
+      else
+        setTelegramError(
+          error instanceof Error
+            ? error.message
+            : "No pudimos conectar con Telegram.",
+        );
+    } finally {
+      setTelegramPending(null);
+    }
+  }
+  async function refreshTelegram() {
+    setTelegramPending("refreshing");
+    setTelegramError("");
+    try {
+      const { telegram } = await accountRequest<AccountMe>("me");
+      setTelegram(telegram);
+      if (telegram.connected) setDeepLinkUrl(null);
+    } catch (error) {
+      if (error instanceof AccountError && error.status === 401) onExpired();
+      else
+        setTelegramError(
+          error instanceof Error
+            ? error.message
+            : "No pudimos actualizar el estado de Telegram.",
+        );
+    } finally {
+      setTelegramPending(null);
+    }
+  }
   async function logout() {
     setLoggingOut(true);
     setError("");
@@ -209,8 +268,8 @@ export default function AccountDashboard() {
                     </div>
                   </dl>
                   <p className="mt-7 border-t border-ink/15 pt-5 text-xs leading-relaxed text-ink/65">
-                    Esta cuenta no activa envíos automáticos ni vincula tu
-                    WhatsApp o Telegram. Tus preferencias son solo tuyas.
+                    Tus preferencias son privadas. Si quieres, puedes conectar
+                    Telegram por separado.
                   </p>
                 </>
               )}
@@ -224,6 +283,67 @@ export default function AccountDashboard() {
                 )
               }
             />
+            {telegram && (
+              <section
+                aria-labelledby="telegram-heading"
+                className="border-t border-ink/15 pt-6"
+              >
+                <h2
+                  id="telegram-heading"
+                  className="font-serif text-2xl font-semibold"
+                >
+                  Telegram
+                </h2>
+                <p role="status" className="mt-3 text-sm font-medium">
+                  {telegram.connected ? "Conectado" : "Sin conectar"}
+                </p>
+                {!telegram.connected && (
+                  <p className="mt-2 text-sm leading-relaxed text-ink/70">
+                    Abre el bot y pulsa «Iniciar» en Telegram. Luego vuelve aquí
+                    y actualiza el estado.
+                  </p>
+                )}
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  {!telegram.connected && (
+                    <button
+                      type="button"
+                      className="account-primary"
+                      disabled={telegramPending !== null || loggingOut}
+                      onClick={() => void connectTelegram()}
+                    >
+                      {telegramPending === "linking"
+                        ? "Preparando enlace…"
+                        : "Conectar Telegram"}
+                    </button>
+                  )}
+                  {deepLinkUrl && (
+                    <a
+                      href={deepLinkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="account-link inline-flex min-h-11 items-center text-sm"
+                    >
+                      Abrir en Telegram
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    className="account-link min-h-11 text-sm disabled:opacity-60"
+                    disabled={telegramPending !== null || loggingOut}
+                    onClick={() => void refreshTelegram()}
+                  >
+                    {telegramPending === "refreshing"
+                      ? "Actualizando…"
+                      : "Actualizar estado"}
+                  </button>
+                </div>
+                {telegramError && (
+                  <p role="alert" className="account-error mt-4">
+                    {telegramError}
+                  </p>
+                )}
+              </section>
+            )}
           </div>
           <PersonalBulletin
             key={JSON.stringify(preferences)}
