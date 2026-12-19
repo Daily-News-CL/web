@@ -138,6 +138,11 @@ test("account responses persist only a UI flag and notify same-tab and cross-tab
   assert.deepEqual(changes, [true]);
 
   request.mock.mockImplementation(async () => new Response(null, { status: 401 }));
+  for (const path of ["auth/login", "auth/register"]) {
+    await assert.rejects(accountRequest(path, "POST", {}), { status: 401 });
+    assert.equal(isSignedIn(), true);
+  }
+  assert.deepEqual(changes, [true]);
   await assert.rejects(accountRequest("me/preferences"), { status: 401 });
   assert.equal(data.has(key), false);
 
