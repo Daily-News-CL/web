@@ -19,10 +19,10 @@ export default function Hero() {
         </p>
         <div className="mt-9 flex flex-wrap items-center gap-6">
           <Link
-            href="#suscribirse"
+            href="/registro"
             className="bg-rust px-7 py-3.5 text-sm font-medium text-paper transition hover:bg-rust-dim"
           >
-            Recibir en WhatsApp
+            Crear mi boletín
           </Link>
           <Link
             href="/ejemplo"

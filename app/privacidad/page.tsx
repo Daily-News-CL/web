@@ -6,7 +6,7 @@ import { WHATSAPP_URL } from "@/lib/config";
 
 export const metadata: Metadata = {
   title: "Privacidad",
-  description: "Cómo Daily News trata los datos usados por su servicio de WhatsApp.",
+  description: "Cómo Daily News trata los datos de tu cuenta y sus servicios informativos.",
 };
 
 export default function PrivacyPage() {
@@ -14,7 +14,7 @@ export default function PrivacyPage() {
     <>
       <Header />
       <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-16 sm:px-10 sm:py-24">
-        <p className="label-caps text-xs text-rust">Última actualización: 30 de septiembre de 2026</p>
+        <p className="label-caps text-xs text-rust">Última actualización: 19 de diciembre de 2026</p>
         <h1 className="mt-4 font-serif text-4xl font-semibold sm:text-5xl">
           Política de privacidad
         </h1>
@@ -45,6 +45,23 @@ export default function PrivacyPage() {
               Usamos esos datos para responder tus solicitudes, enviarte los resúmenes que
               hayas aceptado recibir, registrar altas y bajas, operar el servicio y resolver
               problemas de entrega. No vendemos tus datos personales.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="font-serif text-2xl font-semibold text-ink">Cuenta y preferencias web</h2>
+            <p className="mt-3">
+              Si creas una cuenta, guardamos tu correo electrónico, una representación
+              protegida de tu contraseña (hash) y las preferencias que decidas compartir:
+              temas de interés, exclusiones, alcance geográfico y duración del boletín.
+              Los usamos para iniciar tu sesión y preparar tu selección de noticias.
+              Puedes editar o borrar tus preferencias desde tu cuenta.
+            </p>
+            <p className="mt-3">
+              Usamos una cookie de sesión necesaria para reconocer tu cuenta, con una
+              duración máxima de 24 horas. Cerrar sesión elimina esa cookie del navegador.
+              Crear una cuenta o responder el cuestionario no vincula identidades de
+              mensajería ni activa envíos por WhatsApp o Telegram.
             </p>
           </section>
 

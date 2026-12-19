@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  accountRequest,
+  AccountError,
+  AudioEdition,
+  safeSourceUrl,
+  topicTerms,
+  validatedAudioBlob,
+} from "../lib/account-api";
+
+test("topic lists trim, deduplicate and enforce the API term limits", () => {
+  assert.deepEqual(topicTerms(" Economía, cultura, Economía, , ciencia "), [
+    "Economía",
+    "cultura",
+    "ciencia",
+  ]);
+  assert.deepEqual(topicTerms("  "), []);
+  for (const value of [
+    "x".repeat(101),
+    Array.from({ length: 21 }, (_, i) => `tema ${i}`).join(","),
+    "$$$",
+    "noticia\n",
+  ]) {
+    // Newlines at the ends are stripped, as on the backend.
+    if (value === "noticia\n") assert.deepEqual(topicTerms(value), ["noticia"]);
+    else assert.throws(() => topicTerms(value), AccountError);
+  }
+  assert.throws(() => topicTerms("eco\nnomía"), AccountError);
+});
+
+test("source links accept only original HTTP(S) links without credentials", () => {
+  assert.equal(
+    safeSourceUrl("https://medio.cl/noticia?id=1"),
+    "https://medio.cl/noticia?id=1",
+  );
+  for (const value of [
+    null,
+    "javascript:alert(1)",
+    "data:text/html,no",
+    "/local",
+    "https://user:pass@medio.cl",
+  ])
+    assert.equal(safeSourceUrl(value), null);
+});
+
+function audioEdition(overrides: Partial<AudioEdition> = {}): AudioEdition {
+  return {
+    kind: "personalized",
+    fallback_reason: null,
+    duration_minutes: 5,
+    stories: [],
+    script: "Noticias",
+    measured_seconds: 300,
+    audio_content_type: "audio/mpeg",
+    audio_base64: btoa("synthetic audio"),
+    ...overrides,
+  };
+}
+test("audio is playable only after positive measured duration within 5%", async () => {
+  for (const minutes of [5, 10, 15] as const) {
+    const blob = validatedAudioBlob(
+      audioEdition({
+        duration_minutes: minutes,
+        measured_seconds: minutes * 60 * 1.05,
+      }),
+    );
+    assert.equal(blob.type, "audio/mpeg");
+    assert.equal(await blob.text(), "synthetic audio");
+  }
+  for (const overrides of [
+    { measured_seconds: 316 },
+    { measured_seconds: 284 },
+    { measured_seconds: 0 },
+    { measured_seconds: NaN },
+    { measured_seconds: Infinity },
+    { audio_content_type: "text/html" },
+    { audio_base64: "" },
+    { audio_base64: "!!!" },
+  ]) {
+    assert.throws(
+      () => validatedAudioBlob(audioEdition(overrides)),
+      AccountError,
+    );
+  }
+});
+
+test("client uses same-origin cookies, handles translated errors and offline failures", async (t) => {
+  const calls: RequestInit[] = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, options: RequestInit) => {
+      assert.equal(url, "/api/v1/me/preferences");
+      calls.push(options);
+      return Response.json({ status: "completed" });
+    },
+  );
+  await accountRequest("me/preferences", "PUT", { status: "completed" });
+  assert.equal(calls[0].credentials, "same-origin");
+  assert.equal(calls[0].cache, "no-store");
+  assert.equal(calls[0].body, '{"status":"completed"}');
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ error: "account_exists" }, { status: 409 }),
+  );
+  await assert.rejects(
+    accountRequest("auth/register", "POST", {}),
+    /Ya existe una cuenta/,
+  );
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("offline");
+  });
+  await assert.rejects(accountRequest("me/preferences"), /No pudimos conectar/);
+});
