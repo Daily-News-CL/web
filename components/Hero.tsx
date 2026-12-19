@@ -33,11 +33,14 @@ export default function Hero() {
         </div>
       </div>
 
-      <div className="bg-teal p-7 text-paper shadow-none lg:justify-self-end lg:p-8">
-        <p className="label-caps text-xs text-paper/60">Martes 26 de agosto</p>
-        <p className="mt-2 font-serif text-2xl">Edición de hoy</p>
+      <div className="w-full bg-teal p-7 text-paper lg:max-w-sm lg:justify-self-end lg:p-8">
+        <p className="label-caps text-xs text-paper/75">Audio de muestra</p>
+        <h2 className="mt-2 font-serif text-2xl">Una edición de ejemplo</h2>
+        <p className="mt-3 text-sm leading-relaxed text-paper/75">
+          Escucha una edición de archivo y elige entre tres duraciones.
+        </p>
 
-        <div className="mt-8 flex h-16 items-end gap-[3px]">
+        <div aria-hidden="true" className="mt-6 flex h-16 items-end gap-[3px]">
           {bars.map((h, i) => (
             <span
               key={i}
@@ -47,17 +50,17 @@ export default function Hero() {
           ))}
         </div>
 
-        <div className="mt-6 flex items-center gap-4 border-t border-paper/20 pt-5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-paper/50">
+        <div className="mt-6 border-t border-paper/20 pt-5">
+          <Link
+            href="/ejemplo"
+            className="inline-flex min-h-11 items-center gap-3 border border-paper/50 px-4 py-2 text-sm font-medium transition hover:border-paper hover:bg-paper/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper"
+          >
             <span
-              className="ml-0.5 h-0 w-0 border-y-[6px] border-l-[10px] border-y-transparent border-l-paper"
-              aria-hidden
+              aria-hidden="true"
+              className="h-0 w-0 shrink-0 border-y-[5px] border-l-[8px] border-y-transparent border-l-paper"
             />
-          </span>
-          <div className="text-sm">
-            <p className="text-paper">6 historias · 6:42 min</p>
-            <p className="text-paper/60">Narrado por Daily News</p>
-          </div>
+            Escuchar audios de muestra
+          </Link>
         </div>
       </div>
     </section>
