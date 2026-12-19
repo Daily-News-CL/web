@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AccountError, accountRequest, Preferences } from "@/lib/account-api";
 import PreferencesForm from "@/components/PreferencesForm";
 import PersonalBulletin from "@/components/PersonalBulletin";
+import NarrationVoicePicker from "@/components/NarrationVoicePicker";
 
 export default function AccountDashboard() {
   const router = useRouter();
@@ -136,79 +137,94 @@ export default function AccountDashboard() {
       )}
       {preferences && (
         <div className="mt-10 grid items-start gap-10 lg:grid-cols-[0.85fr_1.15fr]">
-          <section aria-labelledby="preferences-heading">
-            <p className="label-caps text-xs text-rust">A tu medida</p>
-            <div className="mt-3 flex flex-wrap items-baseline justify-between gap-3">
-              <h2
-                id="preferences-heading"
-                className="font-serif text-3xl font-semibold"
-              >
-                Tus preferencias
-              </h2>
-              {!editing && (
-                <button
-                  className="account-link text-sm"
-                  onClick={() => {
-                    setEditing(true);
-                    setMessage("");
-                  }}
+          <div className="min-w-0 space-y-8">
+            <section aria-labelledby="preferences-heading">
+              <p className="label-caps text-xs text-rust">A tu medida</p>
+              <div className="mt-3 flex flex-wrap items-baseline justify-between gap-3">
+                <h2
+                  id="preferences-heading"
+                  className="font-serif text-3xl font-semibold"
                 >
-                  Editar preferencias
-                </button>
+                  Tus preferencias
+                </h2>
+                {!editing && (
+                  <button
+                    className="account-link text-sm"
+                    onClick={() => {
+                      setEditing(true);
+                      setMessage("");
+                    }}
+                  >
+                    Editar preferencias
+                  </button>
+                )}
+              </div>
+              {editing ? (
+                <PreferencesForm
+                  preferences={preferences}
+                  onExpired={onExpired}
+                  onCancel={() => setEditing(false)}
+                  onSave={(data) => {
+                    setPreferences(
+                      (current) => current && {
+                        ...data,
+                        narration_voice: current.narration_voice,
+                      },
+                    );
+                    setEditing(false);
+                    setMessage(
+                      data.status === "skipped"
+                        ? "Usaremos una edición general. Puedes personalizarla cuando quieras."
+                        : "Preferencias guardadas. Tu próxima selección ya las tiene en cuenta.",
+                    );
+                  }}
+                />
+              ) : (
+                <>
+                  <dl className="mt-6 space-y-5 text-sm">
+                    <div>
+                      <dt className="text-ink/60">Me interesa</dt>
+                      <dd className="mt-1 leading-relaxed [overflow-wrap:anywhere]">
+                        {preferences.preferred_topics.join(", ") ||
+                          "Sin preferencia"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink/60">Prefiero dejar fuera</dt>
+                      <dd className="mt-1 leading-relaxed [overflow-wrap:anywhere]">
+                        {preferences.excluded_topics.join(", ") || "Ningún tema"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink/60">Alcance geográfico</dt>
+                      <dd className="mt-1 [overflow-wrap:anywhere]">
+                        {preferences.geographic_scope || "Sin preferencia"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink/60">Tiempo para escuchar</dt>
+                      <dd className="mt-1">
+                        {preferences.preferred_duration_minutes ?? 5} minutos
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="mt-7 border-t border-ink/15 pt-5 text-xs leading-relaxed text-ink/65">
+                    Esta cuenta no activa envíos automáticos ni vincula tu
+                    WhatsApp o Telegram. Tus preferencias son solo tuyas.
+                  </p>
+                </>
               )}
-            </div>
-            {editing ? (
-              <PreferencesForm
-                key={JSON.stringify(preferences)}
-                preferences={preferences}
-                onExpired={onExpired}
-                onCancel={() => setEditing(false)}
-                onSave={(data) => {
-                  setPreferences(data);
-                  setEditing(false);
-                  setMessage(
-                    data.status === "skipped"
-                      ? "Usaremos una edición general. Puedes personalizarla cuando quieras."
-                      : "Preferencias guardadas. Tu próxima selección ya las tiene en cuenta.",
-                  );
-                }}
-              />
-            ) : (
-              <>
-                <dl className="mt-6 space-y-5 text-sm">
-                  <div>
-                    <dt className="text-ink/60">Me interesa</dt>
-                    <dd className="mt-1 leading-relaxed [overflow-wrap:anywhere]">
-                      {preferences.preferred_topics.join(", ") ||
-                        "Sin preferencia"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-ink/60">Prefiero dejar fuera</dt>
-                    <dd className="mt-1 leading-relaxed [overflow-wrap:anywhere]">
-                      {preferences.excluded_topics.join(", ") || "Ningún tema"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-ink/60">Alcance geográfico</dt>
-                    <dd className="mt-1 [overflow-wrap:anywhere]">
-                      {preferences.geographic_scope || "Sin preferencia"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-ink/60">Tiempo para escuchar</dt>
-                    <dd className="mt-1">
-                      {preferences.preferred_duration_minutes ?? 5} minutos
-                    </dd>
-                  </div>
-                </dl>
-                <p className="mt-7 border-t border-ink/15 pt-5 text-xs leading-relaxed text-ink/65">
-                  Esta cuenta no activa envíos automáticos ni vincula tu
-                  WhatsApp o Telegram. Tus preferencias son solo tuyas.
-                </p>
-              </>
-            )}
-          </section>
+            </section>
+            <NarrationVoicePicker
+              activeVoice={preferences.narration_voice}
+              onExpired={onExpired}
+              onSaved={(narration_voice) =>
+                setPreferences(
+                  (current) => current && { ...current, narration_voice },
+                )
+              }
+            />
+          </div>
           <PersonalBulletin
             key={JSON.stringify(preferences)}
             onExpired={onExpired}

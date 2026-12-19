@@ -4,6 +4,7 @@ const routes: Record<string, string[]> = {
   "auth/register": ["POST"],
   "auth/login": ["POST"],
   "auth/logout": ["POST"],
+  voices: ["GET"],
   "me/preferences": ["GET", "PUT"],
   "me/edition": ["GET"],
   "me/edition/audio": ["POST"],
