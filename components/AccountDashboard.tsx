@@ -14,6 +14,7 @@ import {
 } from "@/lib/account-api";
 import PreferencesForm from "@/components/PreferencesForm";
 import PersonalBulletin from "@/components/PersonalBulletin";
+import NarrationVoicePicker from "@/components/NarrationVoicePicker";
 
 export default function AccountDashboard() {
   const router = useRouter();
@@ -195,7 +196,7 @@ export default function AccountDashboard() {
       )}
       {preferences && (
         <div className="mt-10 grid items-start gap-10 lg:grid-cols-[0.85fr_1.15fr]">
-          <div className="min-w-0">
+          <div className="min-w-0 space-y-8">
             <section aria-labelledby="preferences-heading">
               <p className="label-caps text-xs text-rust">A tu medida</p>
               <div className="mt-3 flex flex-wrap items-baseline justify-between gap-3">
@@ -219,12 +220,16 @@ export default function AccountDashboard() {
               </div>
               {editing ? (
                 <PreferencesForm
-                  key={JSON.stringify(preferences)}
                   preferences={preferences}
                   onExpired={onExpired}
                   onCancel={() => setEditing(false)}
                   onSave={(data) => {
-                    setPreferences(data);
+                    setPreferences(
+                      (current) => current && {
+                        ...data,
+                        narration_voice: current.narration_voice,
+                      },
+                    );
                     setEditing(false);
                     setMessage(
                       data.status === "skipped"
@@ -269,10 +274,19 @@ export default function AccountDashboard() {
                 </>
               )}
             </section>
+            <NarrationVoicePicker
+              activeVoice={preferences.narration_voice}
+              onExpired={onExpired}
+              onSaved={(narration_voice) =>
+                setPreferences(
+                  (current) => current && { ...current, narration_voice },
+                )
+              }
+            />
             {telegram && (
               <section
                 aria-labelledby="telegram-heading"
-                className="mt-8 border-t border-ink/15 pt-6"
+                className="border-t border-ink/15 pt-6"
               >
                 <h2
                   id="telegram-heading"

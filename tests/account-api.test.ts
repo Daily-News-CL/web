@@ -4,8 +4,10 @@ import {
   accountRequest,
   AccountError,
   AudioEdition,
+  fetchVoiceCatalog,
   safeSourceUrl,
   safeTelegramUrl,
+  saveNarrationVoice,
   topicTerms,
   validatedAudioBlob,
 } from "../lib/account-api";
@@ -28,6 +30,47 @@ test("topic lists trim, deduplicate and enforce the API term limits", () => {
     else assert.throws(() => topicTerms(value), AccountError);
   }
   assert.throws(() => topicTerms("eco\nnomía"), AccountError);
+});
+
+test("the catalog fetch is abortable and a voice save sends only narration_voice", async (t) => {
+  const voice = "aura-2-antonia-es";
+  const signal = new AbortController().signal;
+  const catalog = {
+    default_voice: voice,
+    voices: [{
+      id: voice,
+      display_name: "Antonia",
+      accent: "Argentino",
+      description: "Natural, entusiasta y profesional",
+      sample_url: null,
+    }],
+  };
+  const preferences = {
+    status: "pending",
+    preferred_topics: [],
+    excluded_topics: [],
+    geographic_scope: null,
+    preferred_duration_minutes: null,
+    narration_voice: voice,
+  };
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    assert.equal(url, "/api/v1/voices");
+    assert.equal(options.method, "GET");
+    assert.equal(options.signal, signal);
+    assert.equal(options.credentials, "same-origin");
+    assert.equal(options.cache, "no-store");
+    assert.equal(options.body, undefined);
+    return Response.json(catalog);
+  });
+  assert.deepEqual(await fetchVoiceCatalog(signal), catalog);
+
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    assert.equal(url, "/api/v1/me/preferences");
+    assert.equal(options.method, "PUT");
+    assert.deepEqual(JSON.parse(String(options.body)), { narration_voice: voice });
+    return Response.json(preferences);
+  });
+  assert.deepEqual(await saveNarrationVoice(voice), preferences);
 });
 
 test("source links accept only original HTTP(S) links without credentials", () => {
