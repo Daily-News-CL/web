@@ -6,9 +6,23 @@ import {
   accountRequest,
   AudioEdition,
   Edition,
+  FeedbackAction,
   safeSourceUrl,
+  StoryFeedback,
   validatedAudioBlob,
 } from "@/lib/account-api";
+
+const feedbackOptions = [
+  { action: "more", label: "Más como esto" },
+  { action: "less", label: "Menos de esto" },
+] as const satisfies ReadonlyArray<{ action: FeedbackAction; label: string }>;
+
+type StoryFeedbackAction = (typeof feedbackOptions)[number]["action"];
+type FeedbackState = {
+  action?: StoryFeedbackAction;
+  pending?: boolean;
+  error?: string;
+};
 
 export default function PersonalBulletin({
   onExpired,
@@ -23,6 +37,7 @@ export default function PersonalBulletin({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [feedback, setFeedback] = useState<Record<number, FeedbackState>>({});
   const [retry, setRetry] = useState(0);
   const audioRequest = useRef<AbortController | null>(null);
 
@@ -78,6 +93,34 @@ export default function PersonalBulletin({
         );
     } finally {
       if (!controller.signal.aborted) setGenerating(false);
+    }
+  }
+  async function sendFeedback(storyId: number, action: StoryFeedbackAction) {
+    const previous = feedback[storyId];
+    if (previous?.pending || previous?.action === action) return;
+    setFeedback((current) => ({
+      ...current,
+      [storyId]: { action: previous?.action, pending: true },
+    }));
+    try {
+      await accountRequest<StoryFeedback>("me/feedback", "POST", {
+        story_id: storyId,
+        action,
+      } satisfies StoryFeedback);
+      setFeedback((current) => ({ ...current, [storyId]: { action } }));
+    } catch (error) {
+      if (error instanceof AccountError && error.status === 401) onExpired();
+      else
+        setFeedback((current) => ({
+          ...current,
+          [storyId]: {
+            action: previous?.action,
+            error:
+              error instanceof AccountError && error.code !== "invalid_input"
+                ? error.message
+                : "No pudimos guardar tu opinión. Inténtalo de nuevo.",
+          },
+        }));
     }
   }
   return (
@@ -159,8 +202,7 @@ export default function PersonalBulletin({
                       : "Generar mi audio"}
                 </button>
                 <p className="mt-3 text-xs leading-relaxed text-paper/70">
-                  Se genera al pedirlo; puede tardar unos minutos. No se envía a
-                  ningún canal.
+                  Se genera al pedirlo en esta página; puede tardar unos minutos.
                 </p>
               </>
             ) : (
@@ -203,6 +245,9 @@ export default function PersonalBulletin({
           <ol className="divide-y divide-ink/15">
             {edition.stories.map((story, index) => {
               const url = safeSourceUrl(story.url);
+              const { story_id: storyId } = story;
+              const storyFeedback =
+                typeof storyId === "number" ? feedback[storyId] : undefined;
               return (
                 <li key={`${story.title}-${index}`} className="flex gap-4 py-5">
                   <span
@@ -231,6 +276,39 @@ export default function PersonalBulletin({
                       <p className="mt-2 text-xs text-ink/65">
                         {story.outlet} · Enlace no disponible
                       </p>
+                    )}
+                    {typeof storyId === "number" && storyId > 0 && (
+                      <div className="mt-3">
+                        <div className="flex flex-wrap gap-2">
+                          {feedbackOptions.map(({ action, label }) => {
+                            const pressed = storyFeedback?.action === action;
+                            return (
+                              <button
+                                key={action}
+                                type="button"
+                                aria-pressed={pressed}
+                                disabled={storyFeedback?.pending}
+                                onClick={() => void sendFeedback(storyId, action)}
+                                className="min-h-11 border border-ink/25 px-3 text-xs font-medium transition hover:border-teal disabled:cursor-wait disabled:opacity-60 aria-pressed:border-teal aria-pressed:bg-teal aria-pressed:text-paper"
+                              >
+                                {label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {storyFeedback?.error ? (
+                          <p role="alert" className="mt-2 text-xs text-rust-dim">
+                            {storyFeedback.error}
+                          </p>
+                        ) : (
+                          storyFeedback?.action &&
+                          !storyFeedback.pending && (
+                            <p role="status" className="mt-2 text-xs text-teal">
+                              Opinión guardada.
+                            </p>
+                          )
+                        )}
+                      </div>
                     )}
                   </div>
                 </li>
