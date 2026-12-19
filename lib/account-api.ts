@@ -1,3 +1,5 @@
+import { isSignedIn, setSignedIn } from "./account-session";
+
 export type Preferences = {
   status: "pending" | "completed" | "skipped";
   preferred_topics: string[];
@@ -95,6 +97,7 @@ export async function accountRequest<T>(
   data?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
+  const isCredentialRequest = path === "auth/login" || path === "auth/register";
   let response: Response;
   try {
     response = await fetch(`/api/v1/${path}`, {
@@ -110,12 +113,23 @@ export async function accountRequest<T>(
     if (signal?.aborted) throw error;
     throw new AccountError(0, "network_error");
   }
+  if (response.status === 401 && !isCredentialRequest) setSignedIn(false);
+  else if (
+    response.ok &&
+    (path === "me" || path.startsWith("me/")) &&
+    !isSignedIn()
+  )
+    setSignedIn(true);
   const result = await response.json().catch(() => null);
   if (!response.ok || result === null)
     throw new AccountError(
       response.status,
       result?.error ?? "service_unavailable",
     );
+  if (method === "POST") {
+    if (isCredentialRequest) setSignedIn(true);
+    else if (path === "auth/logout") setSignedIn(false);
+  }
   return result;
 }
 

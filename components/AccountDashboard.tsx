@@ -12,6 +12,7 @@ import {
   TelegramDeepLink,
   TelegramLinkStatus,
 } from "@/lib/account-api";
+import { isSignedIn, subscribeToSession } from "@/lib/account-session";
 import PreferencesForm from "@/components/PreferencesForm";
 import PersonalBulletin from "@/components/PersonalBulletin";
 import NarrationVoicePicker from "@/components/NarrationVoicePicker";
@@ -40,6 +41,16 @@ export default function AccountDashboard() {
   }, []);
   useEffect(() => {
     const controller = new AbortController();
+    let hadSession = isSignedIn();
+    const unsubscribe = subscribeToSession(() => {
+      const signedIn = isSignedIn();
+      if (hadSession && !signedIn) {
+        controller.abort();
+        onExpired();
+        setLoading(false);
+      }
+      hadSession = signedIn;
+    });
     accountRequest<AccountMe>("me", "GET", undefined, controller.signal)
       .then((data) => {
         setPreferences(data.preferences);
@@ -54,7 +65,10 @@ export default function AccountDashboard() {
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
-    return () => controller.abort();
+    return () => {
+      unsubscribe();
+      controller.abort();
+    };
   }, [onExpired, retry]);
   async function connectTelegram() {
     setTelegramPending("linking");

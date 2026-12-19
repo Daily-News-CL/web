@@ -11,6 +11,7 @@ import {
   topicTerms,
   validatedAudioBlob,
 } from "../lib/account-api";
+import { isSignedIn, subscribeToSession } from "../lib/account-session";
 
 test("topic lists trim, deduplicate and enforce the API term limits", () => {
   assert.deepEqual(topicTerms(" Economía, cultura, Economía, , ciencia "), [
@@ -188,4 +189,87 @@ test("client uses same-origin cookies, handles translated errors and offline fai
     throw new Error("offline");
   });
   await assert.rejects(accountRequest("me/preferences"), /No pudimos conectar/);
+});
+
+test("account responses persist only a UI flag and notify same-tab and cross-tab subscribers", async (t) => {
+  const key = "daily-news:signed-in";
+  const data = new Map<string, string>();
+  const localStorage = {
+    getItem: (name: string) => data.get(name) ?? null,
+    setItem: (name: string, value: string) => data.set(name, value),
+    removeItem: (name: string) => data.delete(name),
+  };
+  const browser = Object.assign(new EventTarget(), { localStorage });
+  Object.defineProperty(globalThis, "window", { value: browser, configurable: true });
+  t.after(() => Reflect.deleteProperty(globalThis, "window"));
+
+  const changes: boolean[] = [];
+  const unsubscribe = subscribeToSession(() => changes.push(isSignedIn()));
+  const request = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ email: "demo@example.com" }),
+  );
+
+  assert.equal(isSignedIn(), false);
+  await accountRequest("auth/login", "POST", {});
+  assert.deepEqual([...data], [[key, "1"]]);
+  assert.deepEqual(changes, [true]);
+
+  request.mock.mockImplementation(async () => new Response(null, { status: 401 }));
+  for (const path of ["auth/login", "auth/register"]) {
+    await assert.rejects(accountRequest(path, "POST", {}), { status: 401 });
+    assert.equal(isSignedIn(), true);
+  }
+  assert.deepEqual(changes, [true]);
+  await assert.rejects(accountRequest("me/preferences"), { status: 401 });
+  assert.equal(data.has(key), false);
+
+  request.mock.mockImplementation(async () => Response.json({ email: "demo@example.com" }));
+  await accountRequest("auth/register", "POST", {});
+  assert.deepEqual([...data], [[key, "1"]]);
+
+  request.mock.mockImplementation(async () => Response.json({}, { status: 503 }));
+  await assert.rejects(accountRequest("auth/logout", "POST"), { status: 503 });
+  assert.equal(isSignedIn(), true);
+
+  request.mock.mockImplementation(async () => Response.json({ ok: true }));
+  await accountRequest("auth/logout", "POST");
+  assert.equal(data.has(key), false);
+
+  data.set(key, "1");
+  browser.dispatchEvent(Object.assign(new Event("storage"), { key, storageArea: localStorage }));
+  data.clear();
+  browser.dispatchEvent(Object.assign(new Event("storage"), { key: null, storageArea: localStorage }));
+  unsubscribe();
+  browser.dispatchEvent(Object.assign(new Event("storage"), { key, storageArea: localStorage }));
+  assert.deepEqual(changes, [true, false, true, false, true, false]);
+});
+
+test("successful profile and preferences requests restore a missing session flag", async (t) => {
+  const data = new Map<string, string>();
+  const localStorage = {
+    getItem: (name: string) => data.get(name) ?? null,
+    setItem: (name: string, value: string) => data.set(name, value),
+  };
+  const browser = Object.assign(new EventTarget(), { localStorage });
+  Object.defineProperty(globalThis, "window", { value: browser, configurable: true });
+  t.after(() => Reflect.deleteProperty(globalThis, "window"));
+
+  const request = t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.ok(url === "/api/v1/me/preferences" || url === "/api/v1/me");
+    return Response.json({ status: "completed" });
+  });
+
+  assert.equal(isSignedIn(), false);
+  await accountRequest("me/preferences");
+  assert.equal(isSignedIn(), true);
+  assert.deepEqual([...data], [["daily-news:signed-in", "1"]]);
+
+  data.clear();
+  assert.equal(isSignedIn(), false);
+  await accountRequest("me");
+  assert.deepEqual(request.mock.calls.map(({ arguments: [url] }) => url), [
+    "/api/v1/me/preferences",
+    "/api/v1/me",
+  ]);
+  assert.deepEqual([...data], [["daily-news:signed-in", "1"]]);
 });

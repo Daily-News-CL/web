@@ -1,4 +1,5 @@
 import Link from "next/link";
+import AccountActions from "@/components/AccountActions";
 
 const bars = [40, 70, 30, 90, 55, 20, 65, 45, 80, 35, 60, 25, 75, 50, 30];
 
@@ -18,12 +19,7 @@ export default function Hero() {
           Nada de scrollear titulares — solo escuchar.
         </p>
         <div className="mt-9 flex flex-wrap items-center gap-6">
-          <Link
-            href="/registro"
-            className="bg-rust px-7 py-3.5 text-sm font-medium text-paper transition hover:bg-rust-dim"
-          >
-            Crear mi boletín
-          </Link>
+          <AccountActions variant="hero" />
           <Link
             href="/ejemplo"
             className="label-caps text-xs text-ink underline decoration-rust decoration-2 underline-offset-4 transition hover:text-rust"
