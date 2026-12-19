@@ -166,3 +166,24 @@ test("account responses persist only a UI flag and notify same-tab and cross-tab
   browser.dispatchEvent(Object.assign(new Event("storage"), { key, storageArea: localStorage }));
   assert.deepEqual(changes, [true, false, true, false, true, false]);
 });
+
+test("a successful preferences request restores a missing session flag", async (t) => {
+  const data = new Map<string, string>();
+  const localStorage = {
+    getItem: (name: string) => data.get(name) ?? null,
+    setItem: (name: string, value: string) => data.set(name, value),
+  };
+  const browser = Object.assign(new EventTarget(), { localStorage });
+  Object.defineProperty(globalThis, "window", { value: browser, configurable: true });
+  t.after(() => Reflect.deleteProperty(globalThis, "window"));
+
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.equal(url, "/api/v1/me/preferences");
+    return Response.json({ status: "completed" });
+  });
+
+  assert.equal(isSignedIn(), false);
+  await accountRequest("me/preferences");
+  assert.equal(isSignedIn(), true);
+  assert.deepEqual([...data], [["daily-news:signed-in", "1"]]);
+});

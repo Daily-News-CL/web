@@ -1,4 +1,4 @@
-import { setSignedIn } from "./account-session";
+import { isSignedIn, setSignedIn } from "./account-session";
 
 export type Preferences = {
   status: "pending" | "completed" | "skipped";
@@ -70,6 +70,8 @@ export async function accountRequest<T>(
     throw new AccountError(0, "network_error");
   }
   if (response.status === 401 && !isCredentialRequest) setSignedIn(false);
+  else if (response.ok && path.startsWith("me/") && !isSignedIn())
+    setSignedIn(true);
   const result = await response.json().catch(() => null);
   if (!response.ok || result === null)
     throw new AccountError(
