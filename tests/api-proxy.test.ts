@@ -5,14 +5,19 @@ import { proxyAccountRequest } from "../lib/api-proxy";
 const token = "A".repeat(43);
 const originalBackend = process.env.DAILY_NEWS_BACKEND_URL;
 const originalMode = process.env.NODE_ENV;
+const originalSite = process.env.NEXT_PUBLIC_SITE_URL;
 beforeEach(() => {
   process.env.DAILY_NEWS_BACKEND_URL = "http://backend.test:8000/";
+  delete process.env.NEXT_PUBLIC_SITE_URL;
 });
 afterEach(() => {
   if (originalBackend === undefined) delete process.env.DAILY_NEWS_BACKEND_URL;
   else process.env.DAILY_NEWS_BACKEND_URL = originalBackend;
-  if (originalMode === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
+  if (originalMode === undefined)
+    Reflect.deleteProperty(process.env, "NODE_ENV");
   else Object.assign(process.env, { NODE_ENV: originalMode });
+  if (originalSite === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+  else process.env.NEXT_PUBLIC_SITE_URL = originalSite;
 });
 function request(
   path: string,
@@ -146,6 +151,47 @@ test("cross-origin writes and writes without Origin are rejected", async () => {
   );
 });
 
+test("browser-facing Host works with Next listening URL and TLS proxies", async () => {
+  for (const [origin, host] of [
+    ["http://127.0.0.1:3000", "127.0.0.1:3000"],
+    ["https://dailynews.cl", "dailynews.cl"],
+  ]) {
+    const input = new Request("http://localhost:3000/api/v1/auth/logout", {
+      method: "POST",
+      headers: { Origin: origin, Host: host },
+    });
+    assert.equal(
+      (await proxyAccountRequest(input, "auth/logout", unexpectedFetch)).status,
+      200,
+    );
+  }
+});
+
+test("configured public origin works even if the reverse proxy rewrites Host", async () => {
+  process.env.NEXT_PUBLIC_SITE_URL = "https://dailynews.cl";
+  const input = new Request("http://internal:3000/api/v1/auth/logout", {
+    method: "POST",
+    headers: { Origin: "https://dailynews.cl", Host: "internal:3000" },
+  });
+  assert.equal(
+    (await proxyAccountRequest(input, "auth/logout", unexpectedFetch)).status,
+    200,
+  );
+});
+
+test("untrusted forwarding headers do not authorize an unrelated origin", async () => {
+  const input = request("auth/logout", "POST", undefined, {
+    Host: "dailynews.test",
+    Origin: "https://attacker.test",
+    "X-Forwarded-Host": "attacker.test",
+    "X-Forwarded-Proto": "https",
+  });
+  assert.equal(
+    (await proxyAccountRequest(input, "auth/logout", unexpectedFetch)).status,
+    403,
+  );
+});
+
 test("logout expires the local cookie without calling the backend", async () => {
   const result = await proxyAccountRequest(
     request("auth/logout", "POST"),
@@ -215,18 +261,33 @@ test("oversized streams stop reading before buffering the remaining request", as
   for (const contentLength of [undefined, "1"]) {
     let reads = 0;
     let canceled = false;
-    const stream = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        reads++;
-        controller.enqueue(new Uint8Array(8193));
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          reads++;
+          controller.enqueue(new Uint8Array(8193));
+        },
+        cancel() {
+          canceled = true;
+        },
       },
-      cancel() { canceled = true; },
-    }, { highWaterMark: 0 });
-    const headers = new Headers({ Origin: "https://dailynews.test", "Content-Type": "application/json" });
+      { highWaterMark: 0 },
+    );
+    const headers = new Headers({
+      Origin: "https://dailynews.test",
+      "Content-Type": "application/json",
+    });
     if (contentLength) headers.set("Content-Length", contentLength);
     const init = { method: "POST", headers, body: stream, duplex: "half" };
-    const input = new Request("https://dailynews.test/api/v1/auth/register", init);
-    const result = await proxyAccountRequest(input, "auth/register", unexpectedFetch);
+    const input = new Request(
+      "https://dailynews.test/api/v1/auth/register",
+      init,
+    );
+    const result = await proxyAccountRequest(
+      input,
+      "auth/register",
+      unexpectedFetch,
+    );
     assert.equal(result.status, 413);
     assert.equal(reads, 2);
     assert.equal(canceled, true);
@@ -234,8 +295,17 @@ test("oversized streams stop reading before buffering the remaining request", as
 });
 
 test("declared oversized bodies are rejected without reading", async () => {
-  const input = request("auth/login", "POST", {}, { "Content-Length": "17000" });
-  const result = await proxyAccountRequest(input, "auth/login", unexpectedFetch);
+  const input = request(
+    "auth/login",
+    "POST",
+    {},
+    { "Content-Length": "17000" },
+  );
+  const result = await proxyAccountRequest(
+    input,
+    "auth/login",
+    unexpectedFetch,
+  );
   assert.equal(result.status, 413);
   assert.equal(input.bodyUsed, false);
 });

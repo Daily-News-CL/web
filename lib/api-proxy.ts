@@ -12,6 +12,25 @@ const cookieName = "daily_news_session";
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const maxBodyBytes = 16 * 1024;
 
+function hasSameOrigin(request: Request) {
+  const origin = request.headers.get("origin");
+  if (!origin || request.headers.get("sec-fetch-site") === "cross-site")
+    return false;
+  const url = new URL(request.url);
+  // Next's request URL can contain its listening hostname instead of the
+  // browser-facing Host, including localhost vs 127.0.0.1 in development.
+  const host = request.headers.get("host") ?? url.host;
+  const origins = new Set([`${url.protocol}//${host}`, `https://${host}`]);
+  if (process.env.NEXT_PUBLIC_SITE_URL) {
+    try {
+      origins.add(new URL(process.env.NEXT_PUBLIC_SITE_URL).origin);
+    } catch {
+      return false;
+    }
+  }
+  return origins.has(origin);
+}
+
 async function readLimitedBody(request: Request): Promise<string | Response> {
   if (Number(request.headers.get("content-length")) > maxBodyBytes) {
     return reply({ error: "body_too_large" }, 413);
@@ -68,15 +87,8 @@ export async function proxyAccountRequest(
       Allow: allowed.join(", "),
     });
   }
-  if (request.method !== "GET") {
-    const origin = request.headers.get("origin");
-    if (
-      request.headers.get("sec-fetch-site") === "cross-site" ||
-      !origin ||
-      origin !== new URL(request.url).origin
-    ) {
-      return reply({ error: "invalid_origin" }, 403);
-    }
+  if (request.method !== "GET" && !hasSameOrigin(request)) {
+    return reply({ error: "invalid_origin" }, 403);
   }
   if (path === "auth/logout") {
     return reply({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0) });
