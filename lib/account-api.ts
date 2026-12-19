@@ -6,6 +6,18 @@ export type Preferences = {
   excluded_topics: string[];
   geographic_scope: string | null;
   preferred_duration_minutes: 5 | 10 | 15 | null;
+  narration_voice: string;
+};
+export type NarrationVoice = {
+  id: string;
+  display_name: string;
+  accent: string;
+  description: string;
+  sample_url: string | null;
+};
+export type VoiceCatalog = {
+  default_voice: string;
+  voices: NarrationVoice[];
 };
 export type TelegramLinkStatus = {
   connected: boolean;
@@ -119,6 +131,16 @@ export async function accountRequest<T>(
     else if (path === "auth/logout") setSignedIn(false);
   }
   return result;
+}
+
+export function fetchVoiceCatalog(signal?: AbortSignal) {
+  return accountRequest<VoiceCatalog>("voices", "GET", undefined, signal);
+}
+
+export function saveNarrationVoice(voice: string) {
+  return accountRequest<Preferences>("me/preferences", "PUT", {
+    narration_voice: voice,
+  });
 }
 
 export function topicTerms(value: string) {

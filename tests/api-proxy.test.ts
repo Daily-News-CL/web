@@ -87,6 +87,43 @@ test("authenticated requests use only our cookie, never client Authorization", a
   assert.equal(result.headers.get("Vary"), "Cookie");
 });
 
+test("voice catalog is an authenticated GET-only route and keeps signed URLs out of caches", async () => {
+  const cookie = { Cookie: `daily_news_session=${token}` };
+  const catalog = {
+    default_voice: "aura-2-antonia-es",
+    voices: [{
+      id: "aura-2-antonia-es",
+      display_name: "Antonia",
+      accent: "Argentino",
+      description: "Natural, entusiasta y profesional",
+      sample_url: "https://audio.test/antonia.mp3?signature=sample",
+    }],
+  };
+  const result = await proxyAccountRequest(
+    request("voices", "GET", undefined, cookie),
+    "voices",
+    async (url, init) => {
+      assert.equal(url, "http://backend.test:8000/api/v1/voices");
+      assert.equal(init?.method, "GET");
+      assert.equal(init?.cache, "no-store");
+      assert.equal(new Headers(init?.headers).get("Authorization"), `Bearer ${token}`);
+      return Response.json(catalog);
+    },
+  );
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), catalog);
+  assert.equal(result.headers.get("Cache-Control"), "private, no-store");
+  const noSession = await proxyAccountRequest(request("voices"), "voices", unexpectedFetch);
+  assert.equal(noSession.status, 401);
+  const notAllowed = await proxyAccountRequest(
+    request("voices", "PUT", {}, cookie),
+    "voices",
+    unexpectedFetch,
+  );
+  assert.equal(notAllowed.status, 405);
+  assert.equal(notAllowed.headers.get("Allow"), "GET");
+});
+
 test("missing, malformed, and expired sessions cannot access preferences", async () => {
   assert.equal(
     (
