@@ -184,6 +184,17 @@ export function questionnairePreferences(form: FormData) {
   };
 }
 
+export function bulletinPreferencesKey(preferences: Preferences) {
+  return JSON.stringify({
+    status: preferences.status,
+    preferred_topics: preferences.preferred_topics,
+    excluded_topics: preferences.excluded_topics,
+    geographic_scope: preferences.geographic_scope,
+    preferred_duration_minutes: preferences.preferred_duration_minutes,
+    narration_voice: preferences.narration_voice,
+  });
+}
+
 export function safeSourceUrl(value: string | null) {
   if (!value) return null;
   try {

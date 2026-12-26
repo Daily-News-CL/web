@@ -5,6 +5,7 @@ import {
   AccountError,
   AccountMe,
   AudioEdition,
+  bulletinPreferencesKey,
   deliveryTimeOrDefault,
   fetchVoiceCatalog,
   Preferences,
@@ -92,6 +93,33 @@ test("the dashboard and form show the saved time or default when the API omits i
   preferences.delivery_time = "06:05";
   const { preferences: saved } = await accountRequest<AccountMe>("me");
   assert.equal(deliveryTimeOrDefault(saved.delivery_time), "06:05");
+});
+
+test("the bulletin key ignores delivery time but tracks preferences that affect the bulletin", () => {
+  const preferences: Preferences = {
+    status: "completed",
+    preferred_topics: ["Cultura"],
+    excluded_topics: [],
+    geographic_scope: null,
+    preferred_duration_minutes: 10,
+    narration_voice: "aura-2-antonia-es",
+    delivery_time: "19:45",
+  };
+  const key = bulletinPreferencesKey(preferences);
+  for (const delivery_time of ["06:05", "08:00", undefined]) {
+    assert.equal(bulletinPreferencesKey({ ...preferences, delivery_time }), key);
+  }
+  const changes: Partial<Preferences>[] = [
+    { status: "skipped" },
+    { preferred_topics: ["Economía"] },
+    { excluded_topics: ["Deportes"] },
+    { geographic_scope: "Chile" },
+    { preferred_duration_minutes: 5 },
+    { narration_voice: "aura-2-celeste-es" },
+  ];
+  for (const change of changes) {
+    assert.notEqual(bulletinPreferencesKey({ ...preferences, ...change }), key);
+  }
 });
 
 test("the catalog fetch is abortable and a voice save sends only narration_voice", async (t) => {

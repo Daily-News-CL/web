@@ -7,6 +7,7 @@ import {
   AccountError,
   AccountMe,
   accountRequest,
+  bulletinPreferencesKey,
   deliveryTimeOrDefault,
   Preferences,
   safeTelegramUrl,
@@ -367,7 +368,7 @@ export default function AccountDashboard() {
             )}
           </div>
           <PersonalBulletin
-            key={JSON.stringify(preferences)}
+            key={bulletinPreferencesKey(preferences)}
             onExpired={onExpired}
           />
         </div>
