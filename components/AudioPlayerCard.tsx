@@ -7,7 +7,6 @@ const bars = [30, 55, 80, 45, 65, 25, 70, 90, 40, 60, 35, 75, 50, 85, 30, 55];
 
 export type AudioFormat = {
   id: "5min" | "10min" | "15min";
-  minutes: 5 | 10 | 15;
   label: "5 min" | "10 min" | "15 min";
   title: string;
   description: string;
