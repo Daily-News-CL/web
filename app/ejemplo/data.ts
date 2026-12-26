@@ -8,7 +8,6 @@ export const edition = {
 export const formats = [
   {
     id: "5min",
-    minutes: 5,
     label: "5 min",
     title: "Resumen breve",
     description: "Los titulares y lo esencial de cada historia.",
@@ -18,7 +17,6 @@ export const formats = [
   },
   {
     id: "10min",
-    minutes: 10,
     label: "10 min",
     title: "Edición estándar",
     description: "Los mismos titulares, con contexto y datos clave.",
@@ -28,7 +26,6 @@ export const formats = [
   },
   {
     id: "15min",
-    minutes: 15,
     label: "15 min",
     title: "Edición completa",
     description: "Las cinco historias con más antecedentes, análisis y reacciones.",
