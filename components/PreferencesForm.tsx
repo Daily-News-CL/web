@@ -150,7 +150,6 @@ export default function PreferencesForm({
             name="delivery_time"
             defaultValue={deliveryTimeOrDefault(preferences.delivery_time)}
             aria-describedby="delivery-time-help"
-            required
           />
           <p id="delivery-time-help" className="mt-2 text-xs text-ink/65">
             Hora de Chile (America/Santiago). Por defecto: {DEFAULT_DELIVERY_TIME}.
