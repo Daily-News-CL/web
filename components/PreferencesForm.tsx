@@ -1,7 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { accountRequest, Preferences, topicTerms } from "@/lib/account-api";
+import {
+  accountRequest,
+  DEFAULT_DELIVERY_TIME,
+  deliveryTimeOrDefault,
+  Preferences,
+  questionnairePreferences,
+} from "@/lib/account-api";
 
 export default function PreferencesForm({
   preferences,
@@ -43,14 +49,7 @@ export default function PreferencesForm({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     try {
-      const data = {
-        status: "completed",
-        preferred_topics: topicTerms(String(form.get("interests"))),
-        excluded_topics: topicTerms(String(form.get("exclusions"))),
-        geographic_scope: String(form.get("geography")).trim() || null,
-        preferred_duration_minutes: Number(form.get("duration")),
-      };
-      void save(data);
+      void save(questionnairePreferences(form));
     } catch (error) {
       setError(
         error instanceof Error ? error.message : "Revisa tus preferencias.",
@@ -140,6 +139,22 @@ export default function PreferencesForm({
             ))}
           </div>
         </fieldset>
+        <div>
+          <label htmlFor="delivery_time" className="account-label">
+            ¿A qué hora quieres recibir tu resumen diario?
+          </label>
+          <input
+            className="account-input"
+            type="time"
+            id="delivery_time"
+            name="delivery_time"
+            defaultValue={deliveryTimeOrDefault(preferences.delivery_time)}
+            aria-describedby="delivery-time-help"
+          />
+          <p id="delivery-time-help" className="mt-2 text-xs text-ink/65">
+            Hora de Chile (America/Santiago). Por defecto: {DEFAULT_DELIVERY_TIME}.
+          </p>
+        </div>
         <p className="border-t border-ink/15 pt-5 text-xs leading-relaxed text-ink/70">
           Guardar o saltar este cuestionario no vincula canales ni activa
           envíos. Si no hay noticias relevantes, te mostraremos una edición

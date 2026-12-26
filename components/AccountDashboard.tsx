@@ -7,6 +7,8 @@ import {
   AccountError,
   AccountMe,
   accountRequest,
+  bulletinPreferencesKey,
+  deliveryTimeOrDefault,
   Preferences,
   safeTelegramUrl,
   TelegramDeepLink,
@@ -280,6 +282,12 @@ export default function AccountDashboard() {
                         {preferences.preferred_duration_minutes ?? 5} minutos
                       </dd>
                     </div>
+                    <div>
+                      <dt className="text-ink/60">Hora de envío</dt>
+                      <dd className="mt-1">
+                        {deliveryTimeOrDefault(preferences.delivery_time)} (Chile)
+                      </dd>
+                    </div>
                   </dl>
                   <p className="mt-7 border-t border-ink/15 pt-5 text-xs leading-relaxed text-ink/65">
                     Tus preferencias son privadas. Si quieres, puedes conectar
@@ -360,7 +368,7 @@ export default function AccountDashboard() {
             )}
           </div>
           <PersonalBulletin
-            key={JSON.stringify(preferences)}
+            key={bulletinPreferencesKey(preferences)}
             onExpired={onExpired}
           />
         </div>

@@ -3,8 +3,13 @@ import { test } from "node:test";
 import {
   accountRequest,
   AccountError,
+  AccountMe,
   AudioEdition,
+  bulletinPreferencesKey,
+  deliveryTimeOrDefault,
   fetchVoiceCatalog,
+  Preferences,
+  questionnairePreferences,
   safeSourceUrl,
   safeTelegramUrl,
   saveNarrationVoice,
@@ -31,6 +36,90 @@ test("topic lists trim, deduplicate and enforce the API term limits", () => {
     else assert.throws(() => topicTerms(value), AccountError);
   }
   assert.throws(() => topicTerms("eco\nnomía"), AccountError);
+});
+
+test("the preferences form adds a 24-hour delivery time to its PUT payload", async (t) => {
+  const form = new FormData();
+  form.set("interests", "Cultura");
+  form.set("exclusions", "");
+  form.set("geography", "Chile");
+  form.set("duration", "10");
+  assert.equal(questionnairePreferences(form).delivery_time, "08:00");
+  form.set("delivery_time", "");
+  assert.equal(questionnairePreferences(form).delivery_time, "08:00");
+  form.set("delivery_time", "19:45");
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    assert.equal(url, "/api/v1/me/preferences");
+    assert.equal(options.method, "PUT");
+    assert.deepEqual(JSON.parse(String(options.body)), {
+      status: "completed",
+      preferred_topics: ["Cultura"],
+      excluded_topics: [],
+      geographic_scope: "Chile",
+      preferred_duration_minutes: 10,
+      delivery_time: "19:45",
+    });
+    return Response.json(JSON.parse(String(options.body)));
+  });
+  const saved = await accountRequest<Preferences>("me/preferences", "PUT", questionnairePreferences(form));
+  assert.equal(deliveryTimeOrDefault(saved.delivery_time), "19:45");
+
+  form.set("delivery_time", "24:00");
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ error: "invalid_input" }, { status: 422 }),
+  );
+  await assert.rejects(
+    accountRequest("me/preferences", "PUT", questionnairePreferences(form)),
+    { status: 422, code: "invalid_input" },
+  );
+});
+
+test("the dashboard and form show the saved time or default when the API omits it", async (t) => {
+  const preferences: Preferences = {
+    status: "completed",
+    preferred_topics: [],
+    excluded_topics: [],
+    geographic_scope: null,
+    preferred_duration_minutes: null,
+    narration_voice: "aura-2-antonia-es",
+  };
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.equal(url, "/api/v1/me");
+    return Response.json({ preferences });
+  });
+  const { preferences: legacy } = await accountRequest<AccountMe>("me");
+  assert.equal(deliveryTimeOrDefault(legacy.delivery_time), "08:00");
+  assert.equal(deliveryTimeOrDefault(""), "08:00");
+  preferences.delivery_time = "06:05";
+  const { preferences: saved } = await accountRequest<AccountMe>("me");
+  assert.equal(deliveryTimeOrDefault(saved.delivery_time), "06:05");
+});
+
+test("the bulletin key ignores delivery time but tracks preferences that affect the bulletin", () => {
+  const preferences: Preferences = {
+    status: "completed",
+    preferred_topics: ["Cultura"],
+    excluded_topics: [],
+    geographic_scope: null,
+    preferred_duration_minutes: 10,
+    narration_voice: "aura-2-antonia-es",
+    delivery_time: "19:45",
+  };
+  const key = bulletinPreferencesKey(preferences);
+  for (const delivery_time of ["06:05", "08:00", undefined]) {
+    assert.equal(bulletinPreferencesKey({ ...preferences, delivery_time }), key);
+  }
+  const changes: Partial<Preferences>[] = [
+    { status: "skipped" },
+    { preferred_topics: ["Economía"] },
+    { excluded_topics: ["Deportes"] },
+    { geographic_scope: "Chile" },
+    { preferred_duration_minutes: 5 },
+    { narration_voice: "aura-2-celeste-es" },
+  ];
+  for (const change of changes) {
+    assert.notEqual(bulletinPreferencesKey({ ...preferences, ...change }), key);
+  }
 });
 
 test("the catalog fetch is abortable and a voice save sends only narration_voice", async (t) => {
