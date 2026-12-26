@@ -7,6 +7,7 @@ import {
   AccountError,
   AccountMe,
   accountRequest,
+  deliveryTimeOrDefault,
   Preferences,
   safeTelegramUrl,
   TelegramDeepLink,
@@ -278,6 +279,12 @@ export default function AccountDashboard() {
                       <dt className="text-ink/60">Tiempo para escuchar</dt>
                       <dd className="mt-1">
                         {preferences.preferred_duration_minutes ?? 5} minutos
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink/60">Hora de envío</dt>
+                      <dd className="mt-1">
+                        {deliveryTimeOrDefault(preferences.delivery_time)} (Chile)
                       </dd>
                     </div>
                   </dl>

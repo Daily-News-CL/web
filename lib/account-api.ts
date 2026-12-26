@@ -7,7 +7,10 @@ export type Preferences = {
   geographic_scope: string | null;
   preferred_duration_minutes: 5 | 10 | 15 | null;
   narration_voice: string;
+  delivery_time?: string;
 };
+
+export const DEFAULT_DELIVERY_TIME = "08:00";
 export type NarrationVoice = {
   id: string;
   display_name: string;
@@ -164,6 +167,21 @@ export function topicTerms(value: string) {
     throw new AccountError(422, "invalid_input");
   }
   return terms;
+}
+
+export function deliveryTimeOrDefault(value?: string) {
+  return value || DEFAULT_DELIVERY_TIME;
+}
+
+export function questionnairePreferences(form: FormData) {
+  return {
+    status: "completed",
+    preferred_topics: topicTerms(String(form.get("interests"))),
+    excluded_topics: topicTerms(String(form.get("exclusions"))),
+    geographic_scope: String(form.get("geography")).trim() || null,
+    preferred_duration_minutes: Number(form.get("duration")),
+    delivery_time: String(form.get("delivery_time") || DEFAULT_DELIVERY_TIME),
+  };
 }
 
 export function safeSourceUrl(value: string | null) {
